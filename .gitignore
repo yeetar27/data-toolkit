@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# YOUR real data and reports: never upload these
+*.csv
+*.xlsx
+*.xls
+*.pdf
+statements/
+my_*
+demo_output/
+organise_log.json
+watch_log.txt
+.watcher.lock
+.*.part
+Statement Inbox/
+Reports/
+Done/
+Needs attention/
+
+# ...except the fake samples and the built-in rules
+!sample_data/
+!sample_data/*.csv
+!sample_data/*.xlsx
+!sample_output/
+!sample_output/*.xlsx
+!sample_output/*.csv
+!sample_data/*.pdf
+!sample_output/*.pdf
+!rules/
+!rules/*.csv
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+~$*.xlsx

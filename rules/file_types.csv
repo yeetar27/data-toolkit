@@ -1,0 +1,139 @@
+# extension,folder
+# Which folder each file type goes into. Edit freely: change a folder name, or add a line.
+# Anything not listed here goes into 'Other'.
+extension,folder
+jpg,Images
+jpeg,Images
+png,Images
+gif,Images
+bmp,Images
+webp,Images
+heic,Images
+heif,Images
+tiff,Images
+tif,Images
+svg,Images
+ico,Images
+raw,Images
+cr2,Images
+nef,Images
+arw,Images
+dng,Images
+avif,Images
+doc,Documents
+docx,Documents
+odt,Documents
+rtf,Documents
+txt,Documents
+md,Documents
+pages,Documents
+tex,Documents
+wpd,Documents
+pdf,Documents
+xls,Spreadsheets
+xlsx,Spreadsheets
+xlsm,Spreadsheets
+ods,Spreadsheets
+csv,Spreadsheets
+tsv,Spreadsheets
+numbers,Spreadsheets
+ppt,Presentations
+pptx,Presentations
+pps,Presentations
+ppsx,Presentations
+odp,Presentations
+key,Presentations
+mp4,Videos
+mov,Videos
+avi,Videos
+mkv,Videos
+wmv,Videos
+flv,Videos
+webm,Videos
+m4v,Videos
+mpg,Videos
+mpeg,Videos
+3gp,Videos
+mp3,Audio
+wav,Audio
+flac,Audio
+aac,Audio
+ogg,Audio
+m4a,Audio
+wma,Audio
+aiff,Audio
+opus,Audio
+mid,Audio
+midi,Audio
+zip,Archives
+rar,Archives
+7z,Archives
+tar,Archives
+gz,Archives
+bz2,Archives
+xz,Archives
+tgz,Archives
+iso,Archives
+exe,Installers & Apps
+msi,Installers & Apps
+dmg,Installers & Apps
+pkg,Installers & Apps
+apk,Installers & Apps
+deb,Installers & Apps
+rpm,Installers & Apps
+appimage,Installers & Apps
+bat,Installers & Apps
+cmd,Installers & Apps
+py,Code & Data
+ipynb,Code & Data
+js,Code & Data
+ts,Code & Data
+jsx,Code & Data
+tsx,Code & Data
+html,Code & Data
+htm,Code & Data
+css,Code & Data
+json,Code & Data
+xml,Code & Data
+yaml,Code & Data
+yml,Code & Data
+sql,Code & Data
+java,Code & Data
+c,Code & Data
+cpp,Code & Data
+h,Code & Data
+cs,Code & Data
+go,Code & Data
+rs,Code & Data
+php,Code & Data
+rb,Code & Data
+sh,Code & Data
+ps1,Code & Data
+db,Code & Data
+sqlite,Code & Data
+log,Code & Data
+epub,Ebooks
+mobi,Ebooks
+azw,Ebooks
+azw3,Ebooks
+djvu,Ebooks
+psd,Design
+ai,Design
+xd,Design
+fig,Design
+sketch,Design
+indd,Design
+eps,Design
+blend,Design
+fbx,Design
+obj,Design
+stl,Design
+dwg,Design
+dxf,Design
+ttf,Fonts
+otf,Fonts
+woff,Fonts
+woff2,Fonts
+torrent,Torrents & Misc
+ics,Calendar & Contacts
+vcf,Calendar & Contacts

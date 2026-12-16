@@ -1,0 +1,993 @@
+# keyword,category
+# HOW THIS FILE WORKS
+# - Matching ignores upper/lower case and looks for the keyword at the START of a word,
+#   so 'rent' matches RENT but not PARENTS.
+# - The FIRST matching line wins. Specific merchants are listed first, generic words last.
+# - Income and Refund rules only apply to money coming IN. Money going out falls through
+#   to later rules (so 'fiverr' is Income when you get paid, Business & Software when you pay).
+# - Add your own rules in a file called my_rules.csv next to toolkit.py. Those are checked
+#   BEFORE this file and stay private (my_* is ignored by git).
+# - A keyword ending in a space (like 'nus ') only matches that whole word.
+keyword,category
+refund,Refund
+reversal,Refund
+chargeback,Refund
+cancellation credit,Refund
+rebate refund,Refund
+own account,Transfer
+to savings,Transfer
+from savings,Transfer
+inter-account,Transfer
+internal transfer,Transfer
+credit card payment,Transfer
+card payment,Transfer
+cc payment,Transfer
+fund transfer,Transfer
+transfer to own,Transfer
+transfer between,Transfer
+annual fee,Fees & Charges
+service charge,Fees & Charges
+service fee,Fees & Charges
+late fee,Fees & Charges
+late payment,Fees & Charges
+overlimit,Fees & Charges
+overseas transaction,Fees & Charges
+foreign currency,Fees & Charges
+currency conversion,Fees & Charges
+fx fee,Fees & Charges
+bank charge,Fees & Charges
+bank fee,Fees & Charges
+account fee,Fees & Charges
+monthly fee,Fees & Charges
+maintenance fee,Fees & Charges
+fall below,Fees & Charges
+finance charge,Fees & Charges
+interest charged,Fees & Charges
+interest charge,Fees & Charges
+withdrawal fee,Fees & Charges
+atm fee,Fees & Charges
+dishonour,Fees & Charges
+remittance fee,Fees & Charges
+telegraphic,Fees & Charges
+stripe fee,Fees & Charges
+paypal fee,Fees & Charges
+salary,Income
+payroll,Income
+wages,Income
+bonus,Income
+dividend,Income
+interest earned,Income
+interest credit,Income
+interest,Income
+cashback,Income
+rebate,Income
+allowance,Income
+mindef,Income
+ns pay,Income
+ippt,Income
+payoneer,Income
+fiverr,Income
+upwork,Income
+stripe payout,Income
+freelance,Income
+commission income,Income
+ang bao,Income
+angpao,Income
+red packet,Income
+gst voucher,Income
+shopback,Income
+tax refund,Income
+pension,Income
+bursary,Income
+scholarship,Income
+stipend,Income
+atm withdrawal,Cash
+atm wdl,Cash
+atm cash,Cash
+cash withdrawal,Cash
+cash advance,Cash
+cash out,Cash
+cdm cash,Cash
+tiger brokers,Savings & Investments
+moomoo,Savings & Investments
+futu,Savings & Investments
+interactive brokers,Savings & Investments
+ibkr,Savings & Investments
+syfe,Savings & Investments
+stashaway,Savings & Investments
+endowus,Savings & Investments
+autowealth,Savings & Investments
+fsmone,Savings & Investments
+fsm one,Savings & Investments
+saxo,Savings & Investments
+cmc invest,Savings & Investments
+phillip securities,Savings & Investments
+poems,Savings & Investments
+dbs vickers,Savings & Investments
+ocbc securities,Savings & Investments
+uob kay hian,Savings & Investments
+cpf top up,Savings & Investments
+cpf topup,Savings & Investments
+srs contribution,Savings & Investments
+supplementary retirement,Savings & Investments
+singapore savings bond,Savings & Investments
+ssb,Savings & Investments
+t-bill,Savings & Investments
+tbill,Savings & Investments
+fixed deposit,Savings & Investments
+time deposit,Savings & Investments
+unit trust,Savings & Investments
+robo advisor,Savings & Investments
+coinbase,Savings & Investments
+binance,Savings & Investments
+coinhako,Savings & Investments
+crypto.com,Savings & Investments
+kraken,Savings & Investments
+independent reserve,Savings & Investments
+luno,Savings & Investments
+gemini,Savings & Investments
+ark invest,Savings & Investments
+vanguard,Savings & Investments
+ishares,Savings & Investments
+etf,Savings & Investments
+ntuc income,Insurance
+ntuc learninghub,Education
+grabfood,Food & Dining
+foodpanda,Food & Dining
+deliveroo,Food & Dining
+shopeefood,Food & Dining
+shopee food,Food & Dining
+oddle,Food & Dining
+chope,Food & Dining
+burpple,Food & Dining
+mcdonald,Food & Dining
+burger king,Food & Dining
+kfc,Food & Dining
+jollibee,Food & Dining
+mos burger,Food & Dining
+subway,Food & Dining
+pizza hut,Food & Dining
+domino,Food & Dining
+din tai fung,Food & Dining
+paradise dynasty,Food & Dining
+paradise group,Food & Dining
+crystal jade,Food & Dining
+haidilao,Food & Dining
+hai di lao,Food & Dining
+sushiro,Food & Dining
+genki sushi,Food & Dining
+itacho,Food & Dining
+ichiran,Food & Dining
+ippudo,Food & Dining
+gong cha,Food & Dining
+liho,Food & Dining
+playmade,Food & Dining
+each a cup,Food & Dining
+tiger sugar,Food & Dining
+chicha san chen,Food & Dining
+heytea,Food & Dining
+koi the,Food & Dining
+koi cafe,Food & Dining
+starbucks,Food & Dining
+coffee bean,Food & Dining
+pacific coffee,Food & Dining
+arabica,Food & Dining
+tiong bahru bakery,Food & Dining
+breadtalk,Food & Dining
+bengawan solo,Food & Dining
+old chang kee,Food & Dining
+four fingers,Food & Dining
+bonchon,Food & Dining
+nando,Food & Dining
+swensen,Food & Dining
+sakae,Food & Dining
+soup restaurant,Food & Dining
+jumbo seafood,Food & Dining
+long beach,Food & Dining
+song fa,Food & Dining
+ah chew,Food & Dining
+dian xiao er,Food & Dining
+fish & co,Food & Dining
+fish and co,Food & Dining
+manhattan fish,Food & Dining
+astons,Food & Dining
+ya kun,Food & Dining
+toast box,Food & Dining
+killiney,Food & Dining
+kopitiam,Food & Dining
+koufu,Food & Dining
+food republic,Food & Dining
+food court,Food & Dining
+foodcourt,Food & Dining
+hawker,Food & Dining
+coffee shop,Food & Dining
+kimly,Food & Dining
+ghim moh,Food & Dining
+maxwell,Food & Dining
+lau pa sat,Food & Dining
+newton food,Food & Dining
+old airport road,Food & Dining
+tekka,Food & Dining
+chinatown complex,Food & Dining
+jewel food,Food & Dining
+wingstop,Food & Dining
+popeyes,Food & Dining
+carl's jr,Food & Dining
+shake shack,Food & Dining
+five guys,Food & Dining
+pizzaexpress,Food & Dining
+pepper lunch,Food & Dining
+yoshinoya,Food & Dining
+sukiya,Food & Dining
+tonkichi,Food & Dining
+saizeriya,Food & Dining
+pancake house,Food & Dining
+ikea restaurant,Food & Dining
+cheers,Food & Dining
+7-eleven,Food & Dining
+7 eleven,Food & Dining
+seven eleven,Food & Dining
+ministop,Food & Dining
+family mart,Food & Dining
+familymart,Food & Dining
+lawson,Food & Dining
+yakun,Food & Dining
+ya-kun,Food & Dining
+tim ho wan,Food & Dining
+imperial treasure,Food & Dining
+putien,Food & Dining
+tung lok,Food & Dining
+swee choon,Food & Dining
+ding tai fung,Food & Dining
+bugis street food,Food & Dining
+pandamart,Groceries
+grabmart,Groceries
+fairprice,Groceries
+ntuc fairprice,Groceries
+sheng siong,Groceries
+cold storage,Groceries
+giant,Groceries
+marketplace,Groceries
+redmart,Groceries
+don don donki,Groceries
+donki,Groceries
+meidi-ya,Groceries
+meidiya,Groceries
+prime supermarket,Groceries
+u stars,Groceries
+little farms,Groceries
+ryan's grocery,Groceries
+hao mart,Groceries
+fresh mart,Groceries
+supermarket,Groceries
+minimart,Groceries
+mini mart,Groceries
+wet market,Groceries
+fresh produce,Groceries
+dairy farm,Groceries
+ntuc,Groceries
+ntuc finest,Groceries
+huber's,Groceries
+fruit stall,Groceries
+sheng shiong,Groceries
+cs fresh,Groceries
+frasers fresh,Groceries
+choice mart,Groceries
+grabunlimited,Transport
+grab,Transport
+gojek,Transport
+tada,Transport
+comfortdelgro,Transport
+cdg zig,Transport
+zig ,Transport
+ryde,Transport
+simplygo,Transport
+ez-link,Transport
+ezlink,Transport
+ez link,Transport
+sbs transit,Transport
+smrt,Transport
+mrt,Transport
+bus/mrt,Transport
+bluesg,Transport
+getgo,Transport
+tribecar,Transport
+shariot,Transport
+beeline,Transport
+shell,Transport
+esso,Transport
+caltex,Transport
+spc ,Transport
+sinopec,Transport
+petrol,Transport
+erp,Transport
+parking,Transport
+carpark,Transport
+car park,Transport
+season parking,Transport
+coe,Transport
+road tax,Transport
+vehicle,Transport
+carwash,Transport
+car wash,Transport
+motorist,Transport
+toyota,Transport
+honda service,Transport
+cycle & carriage,Transport
+autobacs,Transport
+lime bike,Transport
+anywheel,Transport
+hellobike,Transport
+taxi,Transport
+cab ,Transport
+uber,Transport
+bolt,Transport
+cdg,Transport
+car rental,Transport
+hertz,Transport
+avis,Transport
+sixt,Transport
+car workshop,Transport
+auto workshop,Transport
+netflix,Subscriptions
+spotify,Subscriptions
+youtube premium,Subscriptions
+youtube music,Subscriptions
+disney,Subscriptions
+hotstar,Subscriptions
+apple tv,Subscriptions
+apple music,Subscriptions
+apple.com/bill,Subscriptions
+apple.com,Subscriptions
+itunes,Subscriptions
+icloud,Subscriptions
+google one,Subscriptions
+google storage,Subscriptions
+chatgpt,Subscriptions
+openai,Subscriptions
+anthropic,Subscriptions
+claude.ai,Subscriptions
+microsoft 365,Subscriptions
+office 365,Subscriptions
+onedrive,Subscriptions
+audible,Subscriptions
+kindle unlimited,Subscriptions
+scribd,Subscriptions
+patreon,Subscriptions
+substack,Subscriptions
+viu,Subscriptions
+hbo,Subscriptions
+max.com,Subscriptions
+paramount,Subscriptions
+crunchyroll,Subscriptions
+amazon prime,Subscriptions
+prime video,Subscriptions
+tidal,Subscriptions
+deezer,Subscriptions
+linkedin premium,Subscriptions
+duolingo,Subscriptions
+headspace,Subscriptions
+calm.com,Subscriptions
+nordvpn,Subscriptions
+expressvpn,Subscriptions
+surfshark,Subscriptions
+1password,Subscriptions
+lastpass,Subscriptions
+bitwarden,Subscriptions
+adobe creative,Subscriptions
+creative cloud,Subscriptions
+perplexity,Subscriptions
+midjourney,Subscriptions
+elevenlabs,Subscriptions
+grammarly,Subscriptions
+evernote,Subscriptions
+todoist,Subscriptions
+strava,Subscriptions
+playstation plus,Subscriptions
+xbox game pass,Subscriptions
+nintendo online,Subscriptions
+ea play,Subscriptions
+tinder,Subscriptions
+bumble,Subscriptions
+hinge,Subscriptions
+singtel,Bills & Utilities
+starhub,Bills & Utilities
+m1 limited,Bills & Utilities
+m1 ltd,Bills & Utilities
+simba,Bills & Utilities
+circles.life,Bills & Utilities
+circles life,Bills & Utilities
+gomo,Bills & Utilities
+myrepublic,Bills & Utilities
+viewqwest,Bills & Utilities
+whizcomms,Bills & Utilities
+mobile bill,Bills & Utilities
+broadband,Bills & Utilities
+fibre,Bills & Utilities
+sp services,Bills & Utilities
+sp group,Bills & Utilities
+singapore power,Bills & Utilities
+pub water,Bills & Utilities
+pub singapore,Bills & Utilities
+geneco,Bills & Utilities
+keppel electric,Bills & Utilities
+senoko energy,Bills & Utilities
+tuas power,Bills & Utilities
+ohm energy,Bills & Utilities
+union power,Bills & Utilities
+sembcorp power,Bills & Utilities
+city energy,Bills & Utilities
+sunseap,Bills & Utilities
+electricity,Bills & Utilities
+utilities,Bills & Utilities
+gas bill,Bills & Utilities
+water bill,Bills & Utilities
+telco,Bills & Utilities
+postpaid,Bills & Utilities
+prepaid,Bills & Utilities
+top-up card,Bills & Utilities
+singpost,Bills & Utilities
+sing post,Bills & Utilities
+ninja van,Bills & Utilities
+lalamove,Bills & Utilities
+dhl,Bills & Utilities
+fedex,Bills & Utilities
+ups ,Bills & Utilities
+qxpress,Bills & Utilities
+landlord,Rent & Housing
+rental,Rent & Housing
+rent,Rent & Housing
+condo,Rent & Housing
+mcst,Rent & Housing
+management corporation,Rent & Housing
+mortgage,Rent & Housing
+home loan,Rent & Housing
+housing loan,Rent & Housing
+hdb,Rent & Housing
+town council,Rent & Housing
+conservancy,Rent & Housing
+propnex,Rent & Housing
+era realty,Rent & Housing
+ohmyhome,Rent & Housing
+99.co,Rent & Housing
+propertyguru,Rent & Housing
+huttons,Rent & Housing
+orangetee,Rent & Housing
+srx,Rent & Housing
+property management,Rent & Housing
+maintenance fee condo,Rent & Housing
+home repair,Rent & Housing
+plumber,Rent & Housing
+aircon,Rent & Housing
+renovation,Rent & Housing
+interior design,Rent & Housing
+pest control,Rent & Housing
+rentokil,Rent & Housing
+town council s&cc,Rent & Housing
+sinking fund,Rent & Housing
+quit rent,Rent & Housing
+prudential,Insurance
+great eastern,Insurance
+aia,Insurance
+manulife,Insurance
+axa,Insurance
+fwd,Insurance
+singlife,Insurance
+aviva,Insurance
+allianz,Insurance
+etiqa,Insurance
+china taiping,Insurance
+sompo,Insurance
+msig,Insurance
+tokio marine,Insurance
+lic ,Insurance
+insurance,Insurance
+assurance,Insurance
+policy premium,Insurance
+premium payment,Insurance
+medishield,Insurance
+careshield,Insurance
+integrated shield,Insurance
+life insurance,Insurance
+travel insurance,Insurance
+car insurance,Insurance
+motor insurance,Insurance
+guardian,Health
+watsons,Health
+unity,Health
+pharmacy,Health
+polyclinic,Health
+clinic,Health
+hospital,Health
+dental,Health
+dentist,Health
+medical,Health
+physio,Health
+chiro,Health
+tcm,Health
+eu yan sang,Health
+doctor,Health
+specialist,Health
+health screening,Health
+healthway,Health
+raffles medical,Health
+fullerton health,Health
+parkway,Health
+mount elizabeth,Health
+gleneagles,Health
+singhealth,Health
+nuh,Health
+ttsh,Health
+sgh,Health
+kkh,Health
+nhg,Health
+cgh,Health
+tan tock seng,Health
+national university hospital,Health
+owndays,Health
+optical,Health
+contact lens,Health
+lenses,Health
+doctor anywhere,Health
+ihealth,Health
+vitamin,Health
+supplement,Health
+medicine,Health
+medication,Health
+orthodont,Health
+dermatolog,Health
+gp clinic,Health
+family clinic,Health
+activesg,Fitness
+active sg,Fitness
+anytime fitness,Fitness
+fitness first,Fitness
+virgin active,Fitness
+classpass,Fitness
+gym,Fitness
+crossfit,Fitness
+f45,Fitness
+yoga,Fitness
+pilates,Fitness
+peloton,Fitness
+myprotein,Fitness
+protein,Fitness
+swimming pool,Fitness
+sports hub,Fitness
+sport singapore,Fitness
+badminton,Fitness
+tennis,Fitness
+squash,Fitness
+golf,Fitness
+climbing,Fitness
+boulder,Fitness
+muay thai,Fitness
+boxing,Fitness
+jiu jitsu,Fitness
+bjj,Fitness
+marathon,Fitness
+ironman,Fitness
+race registration,Fitness
+running,Fitness
+golden village,Entertainment
+gv ,Entertainment
+shaw theatres,Entertainment
+cathay cineplex,Entertainment
+cinema,Entertainment
+movie,Entertainment
+imax,Entertainment
+sistic,Entertainment
+ticketmaster,Entertainment
+eventbrite,Entertainment
+zoo,Entertainment
+mandai,Entertainment
+universal studios,Entertainment
+sentosa,Entertainment
+gardens by the bay,Entertainment
+aquarium,Entertainment
+resorts world,Entertainment
+marina bay sands,Entertainment
+bowling,Entertainment
+ktv,Entertainment
+teo heng,Entertainment
+partyworld,Entertainment
+timezone,Entertainment
+arcade,Entertainment
+escape room,Entertainment
+laser tag,Entertainment
+playstation,Entertainment
+nintendo,Entertainment
+xbox,Entertainment
+steampowered,Entertainment
+steam games,Entertainment
+epic games,Entertainment
+riot games,Entertainment
+blizzard,Entertainment
+roblox,Entertainment
+supercell,Entertainment
+hoyoverse,Entertainment
+mihoyo,Entertainment
+genshin,Entertainment
+garena,Entertainment
+moonton,Entertainment
+mobile legends,Entertainment
+google play,Entertainment
+app store,Entertainment
+concert,Entertainment
+museum,Entertainment
+theatre,Entertainment
+theater,Entertainment
+esplanade,Entertainment
+comedy,Entertainment
+karaoke,Entertainment
+board game,Entertainment
+boardgame,Entertainment
+agoda,Travel
+booking.com,Travel
+airbnb,Travel
+klook,Travel
+trip.com,Travel
+expedia,Travel
+traveloka,Travel
+skyscanner,Travel
+scoot,Travel
+singapore airlines,Travel
+jetstar,Travel
+airasia,Travel
+tigerair,Travel
+cathay pacific,Travel
+emirates,Travel
+qatar airways,Travel
+changi airport,Travel
+hotel,Travel
+hostel,Travel
+resort,Travel
+motel,Travel
+tour,Travel
+travel,Travel
+visa fee,Travel
+travelex,Travel
+flight,Travel
+airline,Travel
+airport,Travel
+ferry,Travel
+cruise,Travel
+genting,Travel
+star cruises,Travel
+royal caribbean,Travel
+immigration fee,Travel
+luggage,Travel
+baggage,Travel
+duty free,Travel
+suss,Education
+nus ,Education
+ntu ,Education
+smu ,Education
+singapore institute of technology,Education
+sim global,Education
+ngee ann,Education
+singapore polytechnic,Education
+temasek polytechnic,Education
+republic polytechnic,Education
+nanyang polytechnic,Education
+ite ,Education
+school fee,Education
+school fees,Education
+tuition,Education
+enrichment,Education
+udemy,Education
+coursera,Education
+edx,Education
+skillsfuture,Education
+datacamp,Education
+brilliant.org,Education
+masterclass,Education
+linkedin learning,Education
+kumon,Education
+mindchamps,Education
+exam fee,Education
+cambridge assessment,Education
+ielts,Education
+toefl,Education
+gmat,Education
+acca,Education
+cfa institute,Education
+isca,Education
+icaew,Education
+cpa australia,Education
+learninghub,Education
+textbook,Education
+stationery,Education
+popular bookstore,Education
+kinokuniya,Education
+times bookstores,Education
+university,Education
+polytechnic,Education
+college,Education
+course fee,Education
+workshop fee,Education
+bootcamp,Education
+sephora,Personal Care
+innisfree,Personal Care
+bath & body works,Personal Care
+bath and body works,Personal Care
+lush,Personal Care
+the body shop,Personal Care
+kiehl,Personal Care
+barber,Personal Care
+haircut,Personal Care
+hair salon,Personal Care
+salon,Personal Care
+qb house,Personal Care
+toni&guy,Personal Care
+toni & guy,Personal Care
+spa ,Personal Care
+massage,Personal Care
+nail,Personal Care
+waxing,Personal Care
+facial,Personal Care
+beauty,Personal Care
+skincare,Personal Care
+cosmetic,Personal Care
+perfume,Personal Care
+fragrance,Personal Care
+laundry,Personal Care
+laundromat,Personal Care
+dry clean,Personal Care
+tailor,Personal Care
+cobbler,Personal Care
+key duplication,Personal Care
+minit,Personal Care
+giving.sg,Gifts & Donations
+community chest,Gifts & Donations
+red cross,Gifts & Donations
+unicef,Gifts & Donations
+wwf,Gifts & Donations
+world vision,Gifts & Donations
+salvation army,Gifts & Donations
+donation,Gifts & Donations
+donate,Gifts & Donations
+charity,Gifts & Donations
+tzu chi,Gifts & Donations
+kidney dialysis,Gifts & Donations
+gift,Gifts & Donations
+florist,Gifts & Donations
+flower,Gifts & Donations
+bloom,Gifts & Donations
+the floral,Gifts & Donations
+bouquet,Gifts & Donations
+pet lovers,Pets
+kohepets,Pets
+pets station,Pets
+pet shop,Pets
+pet store,Pets
+petshop,Pets
+vet clinic,Pets
+veterinary,Pets
+animal hospital,Pets
+pet food,Pets
+pet grooming,Pets
+pets ,Pets
+iras,Government & Tax
+income tax,Government & Tax
+property tax,Government & Tax
+cpf board,Government & Tax
+cpf,Government & Tax
+medisave,Government & Tax
+ministry of manpower,Government & Tax
+immigration & checkpoints,Government & Tax
+immigration and checkpoints,Government & Tax
+passport,Government & Tax
+traffic police,Government & Tax
+court fine,Government & Tax
+summons,Government & Tax
+national environment agency,Government & Tax
+mccy,Government & Tax
+moh ,Government & Tax
+ura ,Government & Tax
+jtc,Government & Tax
+acra,Government & Tax
+ecitizen,Government & Tax
+e-services,Government & Tax
+govtech,Government & Tax
+singpass,Government & Tax
+gst,Government & Tax
+stamp duty,Government & Tax
+licence fee,Government & Tax
+license fee,Government & Tax
+namecheap,Business & Software
+godaddy,Business & Software
+hostinger,Business & Software
+vercel,Business & Software
+netlify,Business & Software
+heroku,Business & Software
+digitalocean,Business & Software
+linode,Business & Software
+aws,Business & Software
+amazon web services,Business & Software
+google cloud,Business & Software
+google workspace,Business & Software
+gsuite,Business & Software
+google ads,Business & Software
+facebook ads,Business & Software
+meta ads,Business & Software
+tiktok ads,Business & Software
+canva,Business & Software
+figma,Business & Software
+adobe,Business & Software
+notion,Business & Software
+slack,Business & Software
+zoom,Business & Software
+dropbox,Business & Software
+github,Business & Software
+gitlab,Business & Software
+jetbrains,Business & Software
+cursor,Business & Software
+envato,Business & Software
+shutterstock,Business & Software
+mailchimp,Business & Software
+shopify,Business & Software
+wix,Business & Software
+squarespace,Business & Software
+wordpress,Business & Software
+fiverr,Business & Software
+upwork,Business & Software
+payoneer,Business & Software
+openrouter,Business & Software
+twilio,Business & Software
+sendgrid,Business & Software
+cloudflare,Business & Software
+coworking,Business & Software
+office rental,Business & Software
+printing,Business & Software
+printer,Business & Software
+staples,Business & Software
+shopee,Shopping
+lazada,Shopping
+amazon,Shopping
+qoo10,Shopping
+taobao,Shopping
+temu,Shopping
+shein,Shopping
+aliexpress,Shopping
+zalora,Shopping
+uniqlo,Shopping
+h&m,Shopping
+zara,Shopping
+cotton on,Shopping
+typo,Shopping
+mango,Shopping
+bershka,Shopping
+pull&bear,Shopping
+charles & keith,Shopping
+charles&keith,Shopping
+pedro,Shopping
+love bonito,Shopping
+pomelo,Shopping
+lululemon,Shopping
+nike,Shopping
+adidas,Shopping
+new balance,Shopping
+puma,Shopping
+asics,Shopping
+skechers,Shopping
+decathlon,Shopping
+ikea,Shopping
+courts,Shopping
+harvey norman,Shopping
+castlery,Shopping
+hipvan,Shopping
+challenger,Shopping
+best denki,Shopping
+gain city,Shopping
+sim lim,Shopping
+funan,Shopping
+popular,Shopping
+daiso,Shopping
+miniso,Shopping
+muji,Shopping
+mustafa,Shopping
+isetan,Shopping
+takashimaya,Shopping
+robinsons,Shopping
+tangs,Shopping
+john little,Shopping
+bata,Shopping
+apple store,Shopping
+apple singapore,Shopping
+samsung,Shopping
+carousell,Shopping
+ezbuy,Shopping
+iherb,Shopping
+toys r us,Shopping
+hamleys,Shopping
+lego,Shopping
+art friend,Shopping
+spotlight,Shopping
+lazmall,Shopping
+orchard,Shopping
+mall,Shopping
+plaza,Shopping
+shopping,Shopping
+boutique,Shopping
+fashion,Shopping
+apparel,Shopping
+department store,Shopping
+ion orchard,Shopping
+vivocity,Shopping
+jem ,Shopping
+westgate,Shopping
+paragon,Shopping
+nex ,Shopping
+tampines mall,Shopping
+bugis junction,Shopping
+ramen,Food & Dining
+sushi,Food & Dining
+pizza,Food & Dining
+burger,Food & Dining
+noodle,Food & Dining
+dim sum,Food & Dining
+steamboat,Food & Dining
+hotpot,Food & Dining
+mala,Food & Dining
+zi char,Food & Dining
+prata,Food & Dining
+roti,Food & Dining
+nasi,Food & Dining
+laksa,Food & Dining
+chicken rice,Food & Dining
+bak kut teh,Food & Dining
+bbq,Food & Dining
+barbecue,Food & Dining
+grill,Food & Dining
+bistro,Food & Dining
+cafe,Food & Dining
+coffee,Food & Dining
+restaurant,Food & Dining
+eatery,Food & Dining
+canteen,Food & Dining
+bakery,Food & Dining
+dessert,Food & Dining
+ice cream,Food & Dining
+gelato,Food & Dining
+pastry,Food & Dining
+buffet,Food & Dining
+kopi,Food & Dining
+toast,Food & Dining
+bubble tea,Food & Dining
+boba,Food & Dining
+korean,Food & Dining
+thai ,Food & Dining
+japanese,Food & Dining
+western food,Food & Dining
+dining,Food & Dining
+kitchen,Food & Dining
+food,Food & Dining
+tea house,Food & Dining
+teahouse,Food & Dining
+vending,Food & Dining
+drinks stall,Food & Dining
+stall,Food & Dining
+bar & grill,Food & Dining
+tapas,Food & Dining
+wine bar,Food & Dining
+izakaya,Food & Dining
+yakiniku,Food & Dining
+satay,Food & Dining
+briyani,Food & Dining
+biryani,Food & Dining
+mee ,Food & Dining
+kway,Food & Dining
+porridge,Food & Dining
+membership,Subscriptions
+subscription,Subscriptions
+recurring payment,Subscriptions
+chatime,Food & Dining
+mr bean,Food & Dining
+sunright,Food & Dining
+kopi tiam,Food & Dining
+paylah,Transfer
+top up,Transfer
+top-up,Transfer
+topup,Transfer
+paynow transfer,Transfers Out

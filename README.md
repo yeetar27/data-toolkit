@@ -73,10 +73,20 @@ koufu,Lunch Club
 my gym name,Fitness
 ```
 
-Your rules are checked **before** the built-in ones and stay private (`my_*` is ignored by git). After each run, open the **Uncategorised** sheet, add those merchants to `my_rules.csv`, and the next report is more accurate. Matching ignores upper/lower case and looks for the keyword at the start of a word, so `rent` matches `RENT` but not `PARENTS`. The first matching line wins. Rules for `Income` and `Refund` only apply to money coming in, so `fiverr` can be income when you get paid and a business expense when you pay.
+Your rules are checked **before** the built-in ones and stay private (`my_*` is ignored by git). Matching ignores upper/lower case and looks for the keyword at the start of a word, so `rent` matches `RENT` but not `PARENTS`. The first matching line wins. Rules for `Income` and `Refund` only apply to money coming in, so `fiverr` can be income when you get paid and a business expense when you pay.
 
 ---
 
+
+### Teach it new merchants without editing any file
+
+Every report has an **Uncategorised** sheet listing merchants no rule matched, with a yellow **Your category** column:
+
+1. Type a category next to each merchant (pick from the drop-down, or type `+Pets` to create a new category). Edit the **Keyword** column if the suggested piece of the name is wrong.
+2. Save the report.
+3. The watcher adds one line per merchant to `my_rules.csv` and rebuilds your reports, so those merchants are labelled from now on. Anything it cannot use (an unknown category, a keyword that is not in the description) is skipped with a message that says why, and nothing wrong is ever saved.
+
+Not using the watcher? Run `python toolkit.py learn "path\to\report.xlsx"` for the same result.
 
 ### PDF statements
 
@@ -185,7 +195,7 @@ The tests check parsing, categorisation, and that the same transactions in three
 
 ```
 toolkit.py             the command-line entry point
-tools/                 finance.py, clean.py, merge.py, contacts.py, files.py, watch.py, pdfstatement.py, common.py
+tools/                 finance.py, clean.py, merge.py, contacts.py, files.py, watch.py, learn.py, pdfstatement.py, common.py
 rules/                 categories.csv (about 1,000 keywords), file_types.csv
 make_sample_data.py    creates fake sample data for every tool
 sample_data/           fake input files

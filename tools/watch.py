@@ -23,7 +23,7 @@ import traceback
 from datetime import datetime
 from pathlib import Path
 
-from . import clean, contacts, finance, pdfstatement
+from . import clean, contacts, finance, learn, pdfstatement
 from .common import read_raw, read_table
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -405,6 +405,57 @@ def redo_statement(folder, done_file):
     return "ok"
 
 
+def learn_from_reports(folder, seen, immediate=False):
+    """If you typed categories into a report's 'Uncategorised' sheet and saved it, save them as rules.
+
+    `seen` remembers each report's last-seen state. A report is only read once it has stopped changing
+    (two checks in a row), so a half-saved file is never read."""
+    reports = Path(folder) / REPORTS
+    if not reports.is_dir():
+        return
+    for path in sorted(reports.glob("*.xlsx")):
+        if path.name.startswith("~$"):
+            continue
+        try:
+            info = path.stat()
+        except OSError:
+            continue
+        stamp_now = (info.st_mtime_ns, info.st_size)
+        entry = seen.setdefault(path, {"last": None, "done": None, "warned": 0.0})
+        if entry["last"] != stamp_now:
+            entry["last"] = stamp_now
+            if not immediate:
+                continue                                    # changed just now: wait one more check
+        if entry["done"] == stamp_now:
+            continue
+        try:
+            new_rules, problems = learn.learn_from_report(path, rules_path=ROOT / "my_rules.csv")
+        except PermissionError:
+            if time.time() - entry["warned"] > 60:
+                entry["warned"] = time.time()
+                say(f"[{stamp()}] I could not save your categories because my_rules.csv is open in another "
+                    "program (probably Excel). Close it and I will try again.")
+            continue                                        # not marked done: try again next check
+        except Exception as exc:                            # an unreadable or half-written report: wait for the next save
+            entry["done"] = stamp_now
+            say(f"[{stamp()}] Could not read {path.name} to look for your categories ({type(exc).__name__}). "
+                "Save it again if you typed any.")
+            continue
+        entry["done"] = stamp_now
+        if new_rules:
+            say(f"[{stamp()}] Saved {len(new_rules)} new rule(s) from {path.name}:")
+            for keyword, category in new_rules:
+                say(f"    {keyword}  ->  {category}")
+            say("    Your reports will update in a few seconds.")
+            if NOTIFY:
+                NOTIFY("Data Toolkit: categories saved",
+                       f"Saved {len(new_rules)} new rule(s) in my_rules.csv. Your reports are updating now.")
+        for problem in problems:
+            say(f"    Skipped: {problem}")
+        if problems and NOTIFY:
+            NOTIFY("Data Toolkit: some categories were skipped", "\n\n".join(problems[:4]))
+
+
 def rules_signature():
     """Changes whenever the user edits the rules or budget (or the toolkit's own rules)."""
     paths = [Path.cwd() / "my_rules.csv", ROOT / "my_rules.csv", ROOT / "budget.csv", ROOT / "rules" / "categories.csv"]
@@ -529,6 +580,7 @@ def _watch(args, folder, lock):
         say(" NOTE: PDF statements need one extra library. Close this window and run:  pip install pdfplumber")
         say(" (CSV and Excel files work without it.)")
     state, pending, signature, last_locked_note, told = {}, set(), rules_signature(), 0.0, set()
+    learned = {}
     last_seen_signature = signature
     last_problem, last_problem_time = None, 0.0
     try:
@@ -538,6 +590,7 @@ def _watch(args, folder, lock):
             try:
                 note_ignored(folder, told)
                 process_pending(folder, state, args, first_pass=first)
+                learn_from_reports(folder, learned, immediate=args.once)
             except Exception as exc:                            # never let one surprise stop the watcher
                 if str(exc) != last_problem or time.time() - last_problem_time > 60:
                     say(f"[{stamp()}] Unexpected problem ({type(exc).__name__}: {exc}). Still watching.")

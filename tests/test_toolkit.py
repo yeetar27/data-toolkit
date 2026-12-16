@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 
 import make_sample_data as sample
-from tools import clean, common, contacts, files, finance, merge, pdfstatement, watch
+from tools import clean, common, contacts, files, finance, learn, merge, pdfstatement, watch
 import toolkit
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1074,3 +1074,240 @@ def test_a_real_hidden_watcher_process_end_to_end(tmp_path):
     finally:
         if proc.poll() is None:
             proc.kill()
+
+
+# ---------------------------------------------------------------------------
+# learn: type a category in the Uncategorised sheet, save, and it becomes a rule
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def private(tmp_path, monkeypatch):
+    """Keep the tests away from the real my_rules.csv: rules live in tmp_path for the whole test."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setattr(watch, "ROOT", home)
+    monkeypatch.setattr(learn, "MY_RULES", home / "my_rules.csv")
+    monkeypatch.chdir(home)
+    return home / "my_rules.csv"
+
+
+def _fill(report, answers):
+    """Pretend to be the user: type categories next to merchants in the Uncategorised sheet and save."""
+    import openpyxl
+    wb = openpyxl.load_workbook(report)
+    ws = wb["Uncategorised"]
+    header = [c.value for c in ws[1]]
+    ki, ci = header.index("Keyword"), header.index("Your category")
+    for row in range(2, ws.max_row + 1):
+        keyword = ws.cell(row, ki + 1).value
+        for wanted, category in answers.items():
+            if keyword and wanted in keyword:
+                ws.cell(row, ci + 1, category)
+    wb.save(report)
+
+
+def _statement_report(tmp_path, out_name="nov_report.xlsx"):
+    """Run the finance tool (the way the user does) on the sample statement and return the report path."""
+    sample.make_all(tmp_path)
+    out = tmp_path / out_name
+    toolkit.main(["finance", str(tmp_path / "bank_a_single_amount.csv"), "-o", str(out)])
+    return out
+
+
+_build_report = _statement_report
+
+
+def test_keyword_suggestions_name_the_merchant_not_the_bank_boilerplate():
+    s = learn.suggest_keyword
+    assert s("Debit Card Transaction GUZMAN Y GOMEZ-WEST COAST 1234 SINGAPORE SG") == "guzman y gomez"
+    assert s("NETS QR PAYMENT JINJJA CHICKEN DINER SG") == "jinjja chicken diner"
+    assert s("TIKTOK SHOP 998877") == "tiktok shop"
+    assert s("  Mutual   Healthcare  SG") == "mutual healthcare"
+    assert s("ZXQ TRADING PTE LTD") == "zxq trading"
+    assert s("Netsuite Pte Ltd") == "netsuite"                         # 'nets' is only dropped as a whole word
+    assert s("Debit Card Transaction") == "debit card transaction"      # nothing else to go on: keep it
+    assert s("12345 678") == "12345 678"                                # never returns nothing
+
+
+def test_a_suggested_keyword_always_matches_its_own_description():
+    for text in ["Debit Card Transaction GUZMAN Y GOMEZ-WEST COAST 1234 SINGAPORE SG", "7-ELEVEN #123",
+                 "SPL E-SERVICES 12345", "A  B   C  D", "Fast Payment to John Tan"]:
+        keyword = learn.suggest_keyword(text)
+        assert finance.re.search(finance.keyword_pattern(keyword), " ".join(text.lower().split())), (text, keyword)
+
+
+def test_rules_match_across_extra_spaces_and_still_need_a_word_start():
+    pattern = finance.re.compile(finance.keyword_pattern("guzman y gomez"))
+    assert pattern.search("card  guzman   y gomez west")
+    assert not pattern.search("xguzman y gomez")
+
+
+def test_report_has_a_your_category_column_with_a_drop_down(tmp_path, private):
+    import openpyxl
+    report = _build_report(tmp_path)
+    wb = openpyxl.load_workbook(report)
+    ws = wb["Uncategorised"]
+    header = [c.value for c in ws[1]][:5]
+    assert header == ["Keyword", "Times", "Total", "Example", "Your category"]
+    validation = ws.data_validations.dataValidation[0]
+    assert validation.formula1.startswith("=Lists!") and "E2" in str(validation.sqref)
+    assert wb["Lists"].sheet_state == "hidden"
+    options = [c.value for c in wb["Lists"]["A"] if c.value]
+    assert "Food & Dining" in options or "Groceries" in options        # real categories
+    assert "Income" not in options and "Refund" not in options         # money-in-only ones cannot label spending
+
+
+def test_typed_categories_become_rules_and_the_merchant_is_labelled_afterwards(tmp_path, private):
+    import openpyxl
+    report = _build_report(tmp_path)
+    _fill(report, {"zxq": "+Supplies", "huat": "Groceries"})
+    new_rules, problems = learn.learn_from_report(report, rules_path=private)
+    assert problems == []
+    assert sorted(new_rules) == [("ah huat hardware", "Groceries"), ("zxq trading", "Supplies")]
+    text = private.read_text()
+    assert text.startswith("# keyword,category") and "zxq trading,Supplies" in text
+    # applying it: the same statement now labels both merchants
+    out = _statement_report(tmp_path, "again.xlsx")
+    wb = openpyxl.load_workbook(out)
+    cells = str([c.value for r in wb["Transactions"].iter_rows() for c in r])
+    assert "Supplies" in cells and "Groceries" in cells
+    assert [r[0].value for r in wb["Uncategorised"].iter_rows(min_row=2)] == []      # nothing left to label
+    assert learn.learn_from_report(out, rules_path=private) == ([], [])    # nothing typed: nothing to do
+
+
+def test_learning_twice_does_not_duplicate_rules(tmp_path, private):
+    report = _build_report(tmp_path)
+    _fill(report, {"zxq": "Groceries"})
+    assert len(learn.learn_from_report(report, rules_path=private)[0]) == 1
+    assert learn.learn_from_report(report, rules_path=private) == ([], [])
+    assert private.read_text().count("zxq trading") == 1
+
+
+def test_mistakes_are_reported_and_nothing_wrong_is_saved(tmp_path, private):
+    report = _build_report(tmp_path)
+    private.write_text("zxq trading,Supplies\n")
+    _fill(report, {"zxq": "Groceries", "huat": "Fod"})
+    new_rules, problems = learn.learn_from_report(report, rules_path=private)
+    assert new_rules == []
+    joined = " | ".join(problems)
+    assert "already a rule for 'Supplies'" in joined                    # existing rule is never silently changed
+    assert "'Fod' is not a category I know" in joined and "+Fod" in joined
+    assert private.read_text() == "zxq trading,Supplies\n"             # file untouched
+
+
+def test_categories_that_cannot_work_are_refused():
+    known = {"groceries": "Groceries", "income": "Income"}
+    rules, problems = learn.make_rules([
+        {"keyword": "shop", "category": "Income", "example": "shop a"},          # money-in-only label on spending
+        {"keyword": "", "category": "Groceries", "example": "x"},                 # no keyword
+        {"keyword": "zzz", "category": "Groceries", "example": "shop a"},         # keyword not in the example
+        {"keyword": "shop", "category": "+" + "x" * 50, "example": "shop a"},     # silly name
+        {"keyword": "shop", "category": "Uncategorised", "example": "shop a"},    # a no-op: ignored quietly
+    ], {}, known)
+    assert rules == [] and len(problems) == 4
+
+
+def test_new_category_with_a_plus_reuses_an_existing_one_case_insensitively():
+    rules, problems = learn.make_rules([{"keyword": "a b", "category": "+groceries", "example": "a  b"}], {}, {"groceries": "Groceries"})
+    assert rules == [("a b", "Groceries")] and problems == []
+
+
+def test_rules_file_is_created_or_extended_safely(tmp_path):
+    path = tmp_path / "my_rules.csv"
+    learn.append_rules(path, [("a b", "Food, drink")])                  # commas in a category are quoted
+    path.write_text(path.read_text().rstrip("\r\n"))                    # simulate an editor that left no final newline
+    learn.append_rules(path, [("c", "Other")])
+    assert finance.load_rules(path)[0][1] == "Food, drink" and finance.load_rules(path)[1][1] == "Other"
+    assert len(path.read_text().splitlines()) == 3
+
+
+def test_learn_command_works_from_the_command_line(tmp_path, private, capsys):
+    report = _build_report(tmp_path)
+    _fill(report, {"zxq": "Groceries"})
+    toolkit.main(["learn", str(report)])
+    out = capsys.readouterr().out
+    assert "Saved rule: zxq trading  ->  Groceries" in out and "1 new rule(s)" in out
+    with pytest.raises(SystemExit) as e:
+        toolkit.main(["learn", str(tmp_path / "missing.xlsx")])
+    assert "can't find" in str(e.value)
+
+
+def test_learn_when_the_rules_file_is_open_in_excel_asks_to_close_it(tmp_path, private, monkeypatch, capsys):
+    report = _build_report(tmp_path)
+    _fill(report, {"zxq": "Groceries"})
+
+    def locked(*a, **k):
+        raise PermissionError(13, "in use")
+    monkeypatch.setattr(learn, "append_rules", locked)
+    with pytest.raises(SystemExit) as e:
+        toolkit.main(["learn", str(report)])
+    assert "open in another program" in str(e.value)
+
+
+def test_old_reports_without_the_column_are_ignored(tmp_path):
+    import openpyxl
+    wb = openpyxl.Workbook()
+    wb.active.title = "Uncategorised"
+    wb.active.append(["Merchant", "Times", "Total", "Example"])
+    wb.active.append(["acme", 2, 10.0, "ACME 123"])
+    path = tmp_path / "old.xlsx"
+    wb.save(path)
+    assert learn.read_report(path) == []
+
+
+def test_watcher_saves_your_categories_then_rebuilds_the_report(inbox, tmp_path, private, monkeypatch, capsys):
+    import openpyxl
+    sample.make_all(tmp_path)
+    shutil.copy(tmp_path / "bank_a_single_amount.csv", inbox / "nov.csv")
+    watch.run(_watch_args(inbox))
+    report = inbox / "Reports" / "nov_report.xlsx"
+    assert "Supplies" not in str([c.value for r in openpyxl.load_workbook(report)["Transactions"].iter_rows() for c in r])
+    _fill(report, {"zxq": "+Supplies"})
+    seen = {}
+    watch.learn_from_reports(inbox, seen)                              # just changed: waits one check
+    assert not private.exists()
+    watch.learn_from_reports(inbox, seen)                              # unchanged since: now it is read
+    assert "zxq trading,Supplies" in private.read_text()
+    out = capsys.readouterr().out
+    assert "Saved 1 new rule(s) from nov_report.xlsx" in out
+    watch.learn_from_reports(inbox, seen)                              # and never twice
+    assert private.read_text().count("zxq trading") == 1
+    assert watch.redo_statement(inbox, inbox / "Done" / "nov.csv") == "ok"
+    cells = str([c.value for r in openpyxl.load_workbook(report)["Transactions"].iter_rows() for c in r])
+    assert "Supplies" in cells
+
+
+def test_watcher_tells_you_about_skipped_categories_and_waits_if_rules_are_locked(inbox, tmp_path, private, monkeypatch, capsys):
+    sample.make_all(tmp_path)
+    shutil.copy(tmp_path / "bank_a_single_amount.csv", inbox / "nov.csv")
+    watch.run(_watch_args(inbox))
+    report = inbox / "Reports" / "nov_report.xlsx"
+    popups = []
+    monkeypatch.setattr(watch, "NOTIFY", lambda title, text: popups.append((title, text)))
+    _fill(report, {"zxq": "Fod"})
+    seen = {}
+    watch.learn_from_reports(inbox, seen, immediate=True)
+    assert "Skipped:" in capsys.readouterr().out and "not a category I know" in popups[0][1]
+    assert not private.exists()
+    _fill(report, {"zxq": "Groceries"})                                  # fixed it and saved again
+    real = learn.append_rules
+
+    def locked(*a, **k):
+        raise PermissionError(13, "in use")
+    monkeypatch.setattr(learn, "append_rules", locked)
+    watch.learn_from_reports(inbox, seen, immediate=True)
+    assert "open in another program" in capsys.readouterr().out and not private.exists()
+    monkeypatch.setattr(learn, "append_rules", real)                    # closed it: the next check succeeds
+    watch.learn_from_reports(inbox, seen, immediate=True)
+    assert "zxq trading,Groceries" in private.read_text()
+
+
+def test_watcher_ignores_excel_lock_files_and_unreadable_reports(inbox, private, capsys):
+    (inbox / "Reports" / "~$nov_report.xlsx").write_text("lock")
+    (inbox / "Reports" / "broken_report.xlsx").write_text("not a workbook")
+    seen = {}
+    watch.learn_from_reports(inbox, seen, immediate=True)
+    out = capsys.readouterr().out
+    assert "broken_report.xlsx" in out and "~$" not in out
+    watch.learn_from_reports(inbox, seen, immediate=True)               # reported once, not on every check
+    assert capsys.readouterr().out == ""

@@ -13,7 +13,7 @@ import pandas as pd
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 
-from . import pdfstatement
+from . import learn, pdfstatement
 from .common import (
     save_workbook,
     HEADER_FILL, HEADER_FONT, RULES_DIR, add_log_sheet, autosize, bar_chart, is_blank,
@@ -183,6 +183,15 @@ def load_many(paths, overrides=None, day_first=True, spend_sign="auto"):
 # 3. Categorising
 # ---------------------------------------------------------------------------
 
+def keyword_pattern(keyword, whole_word=False):
+    """Regex for a rule keyword: starts at a word boundary; spaces match any run of spaces.
+    A trailing space in the rules file (whole_word) means the keyword must also end at a word boundary."""
+    pattern = r"(?<![a-z0-9])" + re.escape(keyword.strip().lower()).replace(r"\ ", r"\s+")
+    if whole_word:
+        pattern += r"(?![a-z0-9])"
+    return pattern
+
+
 def load_rules(*paths):
     """Load keyword rules from one or more files, in priority order (first file wins)."""
     rules = []
@@ -201,11 +210,7 @@ def load_rules(*paths):
             keyword = raw.strip().lower()
             if not keyword or not category:
                 continue
-            # Must start at a word boundary; a trailing space in the file means "whole word".
-            pattern = r"(?<![a-z0-9])" + re.escape(keyword)
-            if raw.endswith(" "):
-                pattern += r"(?![a-z0-9])"
-            rules.append((re.compile(pattern), category, direction))
+            rules.append((re.compile(keyword_pattern(keyword, whole_word=raw.endswith(" "))), category, direction))
     return rules
 
 
@@ -275,12 +280,7 @@ def summarise(df):
     top = df[df["Spend"] > 0].nlargest(15, "Spend")[["Date", "Description", "Category", "Spend"]]
     top = top.rename(columns={"Spend": "Amount"})
 
-    unc = df[df["Category"] == "Uncategorised"].copy()
-    unc["Merchant"] = unc["Description"].str.replace(r"\d+", "", regex=True).str.strip()
-    unc = (unc.groupby("Merchant").agg(Times=("Spend", "size"), Total=("Spend", "sum"),
-                                       Example=("Description", "first"))
-           .sort_values("Total", ascending=False).head(40).reset_index())
-    unc["Total"] = unc["Total"].round(2)
+    unc = learn.group_uncategorised(df)
     return monthly, by_cat, pivot, top, unc
 
 
@@ -390,8 +390,13 @@ def build_report(df, log, path, currency, rules_files, possible_dupes, budget=No
     autosize(ws)
 
     ws = wb.create_sheet("Uncategorised")
+    unc = unc.assign(**{learn.CATEGORY_HEADER: None})
     write_table(ws, unc, formats={"Total": money})
     autosize(ws)
+    category_col = list(unc.columns).index(learn.CATEGORY_HEADER) + 1
+    ws.column_dimensions[ws.cell(1, category_col).column_letter].width = 24
+    if len(unc):
+        add_category_picker(wb, ws, category_col, len(unc) + 1, rules_files)
 
     ws = wb.create_sheet("Transactions")
     cols = ["Date", "Description", "Category", "Amount"] + (["Source"] if df["Source"].nunique() > 1 else [])
@@ -412,10 +417,35 @@ def build_report(df, log, path, currency, rules_files, possible_dupes, budget=No
         "'Savings & Investments' are excluded from spending.",
         "- 'Transfers Out' (PayNow payments to other people) ARE counted as spending. If one of them was really "
         "a move between your own accounts, add a line like  to: your name,Transfer  to my_rules.csv.",
-        "- 'Uncategorised' sheet lists merchants no rule matched. Add them to my_rules.csv and re-run.",
+        "- 'Uncategorised' sheet lists merchants no rule matched. Type a category in its 'Your category' column "
+        "and save the file: the watcher saves a rule in my_rules.csv, so that merchant is labelled from now on. "
+        "(Type +Name to create a new category. No watcher? Run: python toolkit.py learn <this report>.)",
         "- Possible duplicates are flagged only: two identical purchases on one day can be genuine.",
     ])
     save_workbook(wb, path)
+
+
+def add_category_picker(wb, ws, column, last_row, rules_files):
+    """Yellow 'Your category' cells with a drop-down of the known categories (typing anything else is allowed)."""
+    from openpyxl.styles import PatternFill
+    from openpyxl.worksheet.datavalidation import DataValidation
+    categories = sorted(c for c in learn.known_categories(rules_files).values() if c not in POSITIVE_ONLY)
+    lists = wb.create_sheet("Lists")
+    for i, name in enumerate(categories, 1):
+        lists.cell(i, 1, name)
+    lists.sheet_state = "hidden"
+    letter = ws.cell(1, column).column_letter
+    validation = DataValidation(type="list", formula1=f"=Lists!$A$1:$A${max(len(categories), 1)}", allow_blank=True,
+                                showErrorMessage=False, showInputMessage=True,
+                                promptTitle="Your category", prompt="Pick a category, or type +Name to create a new one.")
+    ws.add_data_validation(validation)
+    validation.add(f"{letter}2:{letter}{last_row}")
+    fill = PatternFill("solid", fgColor="FFF2CC")
+    for row in range(2, last_row + 1):
+        ws.cell(row, column).fill = fill
+    hint = ws.cell(1, column + 2, "How to use: type a category in the yellow cells, then save this file. "
+                   "The Keyword column is the part of the description that identifies the merchant (you can edit it).")
+    hint.font = Font(italic=True)
 
 
 # ---------------------------------------------------------------------------
@@ -472,7 +502,7 @@ def run(args):
         print("Over budget: " + (", ".join(over) if over else "nothing, nice"))
     unc = (df["Category"] == "Uncategorised").sum()
     if unc:
-        print(f"{unc} transactions are Uncategorised. See the 'Uncategorised' sheet, then add rules to my_rules.csv.")
+        print(f"{unc} transactions are Uncategorised. In the 'Uncategorised' sheet, type a category next to each merchant and save the file.")
     if possible_dupes:
         print(f"{possible_dupes} possible duplicate(s) flagged in the Notes sheet (not removed).")
     print(f"Report saved to {output}")

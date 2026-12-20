@@ -6,6 +6,8 @@
     python toolkit.py contacts people.csv           clean a customer/member list
     python toolkit.py files Downloads               tidy a messy folder (preview first, undo anytime)
     python toolkit.py watch                         automatic reports: save a statement in the inbox folder, done
+    python toolkit.py payout shopee.xlsx --bank statement.pdf   check marketplace payouts reached your bank
+    python toolkit.py supplier statement.pdf --ledger ledger.xlsx   check a supplier statement against your books
     python toolkit.py learn report.xlsx             save categories you typed in a report as rules
     python toolkit.py demo                          try everything on fake sample data
 
@@ -14,7 +16,7 @@ Add --help after any tool name for its options, e.g.  python toolkit.py finance 
 import argparse
 import sys
 
-from tools import clean, contacts, files, finance, learn, merge, watch
+from tools import clean, contacts, files, finance, learn, merge, payout, supplier, watch
 
 TOOLS = {
     "finance": (finance, "Bank/card statements -> categorised spending report with budget check"),
@@ -22,6 +24,8 @@ TOOLS = {
     "merge": (merge, "Combine many CSV/Excel files (monthly, per branch) into one table"),
     "contacts": (contacts, "Clean a contact list: names, emails, phone numbers, duplicates"),
     "files": (files, "Tidy a messy folder into sub-folders (preview first, undo anytime)"),
+    "payout": (payout, "Check Shopee / Lazada / TikTok Shop payouts against your bank statement"),
+    "supplier": (supplier, "Check a supplier's statement of account against your payables ledger"),
     "learn": (learn, "Save the categories you typed into a report's Uncategorised sheet as rules"),
     "watch": (watch, "Automatic reports: save a statement in one folder and the report appears by itself"),
 }

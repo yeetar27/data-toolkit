@@ -18,9 +18,13 @@ watch_log.txt
 .watcher.lock
 .*.part
 Statement Inbox/
+Inbox/
 Reports/
 Done/
+Filed/
+Waiting for ledger/
 Needs attention/
+watch_window*.log
 
 # ...except the fake samples and the built-in rules
 !sample_data/

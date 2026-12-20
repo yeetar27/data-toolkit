@@ -1,13 +1,16 @@
-"""watch: save a file into one folder and the right report appears. Nothing else to do.
+"""watch: one folder for every document. Drop a file in, and it is sorted and turned into a report.
 
     python toolkit.py watch
 
-It keeps an eye on one inbox folder (default: the 'Statement Inbox' folder inside the toolkit folder). When a file lands there it
+It keeps an eye on the 'Inbox' folder inside the toolkit folder. When a file lands there it
   1. waits until the download has finished (it never touches half-downloaded files),
-  2. works out what the file is: a bank statement (PDF, CSV or Excel), a contact list, or any other table,
-  3. runs the matching tool and saves the report in the "Reports" folder,
-  4. files the original in "Done" (or in "Needs attention", with a note saying why, if something went wrong).
-When you edit my_rules.csv or budget.csv it rebuilds the statement reports by itself.
+  2. works out what the file is: a bank statement, a Shopee / Lazada / TikTok Shop settlement, a supplier statement,
+     a payables ledger, a contact list, any other spreadsheet, or something else (a photo, a document, a zip ...),
+  3. runs the matching tool and saves the report in "Reports",
+  4. files the original under "Filed", in a folder for its kind ("Filed/Bank statements", "Filed/Images" ...),
+     or in "Needs attention" with a note saying why, if something went wrong.
+Marketplace settlements are checked against the bank statements already filed, and supplier statements against your
+latest payables ledger. When you edit my_rules.csv or budget.csv the bank statement reports rebuild by themselves.
 Stop it any time with Ctrl+C or by closing the window.
 """
 import argparse
@@ -23,28 +26,52 @@ import traceback
 from datetime import datetime
 from pathlib import Path
 
-from . import clean, contacts, finance, learn, pdfstatement
+from . import clean, contacts, files, finance, learn, payout, pdfstatement, supplier
 from .common import read_raw, read_table
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_FOLDER = Path(__file__).resolve().parent.parent / "Statement Inbox"      # lives inside the toolkit folder
-SUPPORTED = {".csv", ".xlsx", ".xlsm", ".xls", ".pdf"}
+DEFAULT_FOLDER = ROOT / "Inbox"                                   # lives inside the toolkit folder
+OLD_FOLDERS = [ROOT / "Statement Inbox"]                          # where older versions kept it
+DATA_FILES = {".csv", ".xlsx", ".xlsm", ".xls"}
+SUPPORTED = DATA_FILES | {".pdf"}
 TEMPORARY = {".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload", ".temp"}
-REPORTS, DONE, ATTENTION = "Reports", "Done", "Needs attention"
+REPORTS, FILED, ATTENTION, WAITING = "Reports", "Filed", "Needs attention", "Waiting for ledger"
+DONE = FILED                                                      # older name, kept for anyone importing it
+OWN_FILES = {"how this folder works.txt", "watch_log.txt", "watch_window.log", "watch_window.old.log",
+             "desktop.ini", "thumbs.db", ".ds_store"}
+# kind -> (what to call it, folder under Filed, report name ending or None)
+KINDS = {
+    "statement": ("bank statement", "Bank statements", "_report"),
+    "payout": ("marketplace settlement", "Marketplace payouts", "_payout_report"),
+    "supplier": ("supplier statement", "Supplier statements", "_supplier_report"),
+    "ledger": ("payables ledger", "Payables ledgers", None),
+    "contacts": ("contact list", "Contact lists", "_clean"),
+    "table": ("spreadsheet", "Spreadsheets", "_clean"),
+    "file": ("file", None, None),
+}
+PRIORITY = {"ledger": 0, "statement": 1, "payout": 2, "supplier": 3, "contacts": 4, "table": 4, "file": 5}
 LOCK_NAME = ".watcher.lock"
 LOCK_MAX_AGE = 20           # seconds: a lock newer than this means another watcher is running
 
 HOW_IT_WORKS = """HOW THIS FOLDER WORKS
 =====================
-Save a bank statement (PDF, CSV or Excel) in THIS folder, while the Data Toolkit watcher is running.
-A finished report appears in the "Reports" folder within a few seconds.
+Drop ANY file into THIS folder while the Data Toolkit watcher is running. It is sorted for you within a few seconds.
 
-  Reports          your finished Excel reports
-  Done             the original files, once they have been turned into reports
-  Needs attention  files that could not be read, with a .problem.txt note saying why
+  Bank statement (PDF, CSV, Excel)        -> spending report in "Reports"
+  Shopee / Lazada / TikTok Shop export    -> payout check against your bank statements, in "Reports"
+  Supplier statement of account           -> checked against your payables ledger, in "Reports"
+  Payables ledger (CSV or Excel export)   -> kept as the ledger that supplier statements are checked against
+  Contact list / any other spreadsheet    -> cleaned copy in "Reports"
+  Anything else (photo, document, zip...) -> filed by type, e.g. "Filed/Images", "Filed/Documents"
 
+  Reports             your finished Excel reports
+  Filed               every original, sorted into a folder for its kind
+  Waiting for ledger  supplier statements that arrived before any payables ledger
+  Needs attention     files that could not be read, with a .problem.txt note saying why
+
+Tip: put the bank statement in first (or together with) the marketplace export, so the deposits can be checked.
 To try a file from "Needs attention" again, move it back into this folder (not into a sub-folder).
-Keep this folder OUTSIDE your GitHub project. Never upload real statements or reports.
+Never upload real statements or reports to GitHub.
 """
 
 
@@ -132,7 +159,9 @@ class Heartbeat(threading.Thread):
 
 def stop_running(folder):
     """Stop a watcher that is running without a window (used by the Stop button)."""
-    lock = Path(folder) / LOCK_NAME
+    folder = Path(folder)
+    candidates = [folder] + (OLD_FOLDERS if folder == DEFAULT_FOLDER else [])
+    lock = next((Path(f) / LOCK_NAME for f in candidates if (Path(f) / LOCK_NAME).exists()), folder / LOCK_NAME)
     if not lock.exists():
         say("Automatic reports are not running.")
         return
@@ -181,21 +210,75 @@ def move_with_retry(src, dst, tries=6):
             time.sleep(1)
 
 
+def migrate_old_inbox(folder):
+    """Older versions used a 'Statement Inbox' folder with one flat 'Done' folder: move that into the new layout."""
+    folder = Path(folder)
+    notes = []
+    if folder == DEFAULT_FOLDER and not folder.exists():
+        for old in OLD_FOLDERS:
+            if not old.is_dir():
+                continue
+            lock = old / LOCK_NAME
+            if lock.exists() and time.time() - lock.stat().st_mtime < LOCK_MAX_AGE:
+                sys.exit("The older version of the automatic reports is still running. Double-click "
+                         "'Stop automatic reports', then start again.")
+            try:
+                old.rename(folder)
+                notes.append(f"Renamed your '{old.name}' folder to '{folder.name}' (it now takes any kind of file).")
+            except OSError as err:
+                notes.append(f"Could not rename '{old.name}' to '{folder.name}' ({err}). Starting a new '{folder.name}'"
+                             f" folder; your old reports are still in '{old.name}'.")
+            break
+    done = folder / "Done"
+    if done.is_dir():
+        moved = 0
+        for path in sorted(done.iterdir()):
+            if not path.is_file():
+                continue
+            kind = "statement" if path.suffix.lower() == ".pdf" else "table"
+            if path.suffix.lower() in DATA_FILES:
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        kind = identify(path)
+                except (SystemExit, Exception):
+                    kind = "table"
+            target = unique_path(filed_folder(folder, kind, path), path.name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                move_with_retry(path, target)
+                moved += 1
+            except OSError:
+                pass
+        try:
+            done.rmdir()
+        except OSError:
+            pass
+        if moved:
+            notes.append(f"Moved {moved} finished file(s) from 'Done' into the new 'Filed' folders.")
+    return notes
+
+
 def setup_folders(folder):
-    for sub in (REPORTS, DONE, ATTENTION):
+    folder = Path(folder)
+    notes = migrate_old_inbox(folder)
+    for sub in (REPORTS, FILED, ATTENTION):
         (folder / sub).mkdir(parents=True, exist_ok=True)
     note = folder / "HOW THIS FOLDER WORKS.txt"
-    if not note.exists():
+    try:
+        current = note.read_text(encoding="utf-8") if note.exists() else ""
+    except OSError:
+        current = HOW_IT_WORKS
+    if "Drop ANY file" not in current:                                  # missing, or the old wording
         note.write_text(HOW_IT_WORKS.replace("\n", "\r\n"), encoding="utf-8")
+    return notes
 
 
 def is_candidate(path):
-    """A file we should look at: a normal, visible, supported file (not a temp/partial download)."""
+    """A file we should look at: any normal, visible file that is not a temp/partial download or our own note."""
     name = path.name
-    if not path.is_file() or name.startswith((".", "~$")):
+    if not path.is_file() or name.startswith((".", "~$")) or name.lower() in OWN_FILES:
         return False
-    suffix = path.suffix.lower()
-    return suffix in SUPPORTED and suffix not in TEMPORARY
+    return path.suffix.lower() not in TEMPORARY
 
 
 def ready_files(folder, state, min_age=2.0, need_repeat=True, now=None):
@@ -236,11 +319,40 @@ def ready_files(folder, state, min_age=2.0, need_repeat=True, now=None):
 # Working out what a file is, and running the right tool
 # --------------------------------------------------------------------------
 
+def identify_pdf(path):
+    """'supplier', 'statement' (bank or card) or 'file' (any other PDF: invoices, letters, scans ...)."""
+    with pdfstatement._open(path) as pdf:
+        texts = []
+        for page in pdf.pages[:3]:
+            texts += [ln["text"] for ln in pdfstatement._lines(page.extract_words(x_tolerance=1.5, y_tolerance=2))]
+    if not texts:
+        return "file"                                               # a scan or photo: no text to read
+    if supplier.pdf_is_supplier_statement(texts):
+        return "supplier"
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            raw = read_raw(path)
+    except SystemExit as exit_signal:
+        if "password" in str(exit_signal.code).lower():
+            raise
+        return "file"
+    return "statement" if finance.find_header_row(raw)[0] is not None else "file"
+
+
 def identify(path):
-    """'statement' (bank/card statement), 'contacts' (a contact list) or 'table' (any other spreadsheet)."""
-    if Path(path).suffix.lower() == ".pdf":
-        return "statement"
+    """What a file is: one of the KINDS ('statement', 'payout', 'supplier', 'ledger', 'contacts', 'table', 'file')."""
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix == ".pdf":
+        return identify_pdf(path)
+    if suffix not in DATA_FILES:
+        return "file"
     raw = read_raw(path)
+    if payout.looks_like_settlement(raw):
+        return "payout"
+    side = supplier.classify(path, raw)
+    if side:
+        return side if side == "ledger" else "supplier"
     header_row, _ = finance.find_header_row(raw)
     if header_row is not None:
         return "statement"
@@ -254,12 +366,32 @@ def identify(path):
     return "table"
 
 
-KIND_LABEL = {"statement": "bank statement", "contacts": "contact list", "table": "spreadsheet"}
+KIND_LABEL = {kind: info[0] for kind, info in KINDS.items()}
+_TYPES = {}
+
+
+def filed_folder(folder, kind, path):
+    """Where the original goes: Filed/<kind folder>, or Filed/<file type> for anything that is not data."""
+    sub = KINDS[kind][1]
+    if sub is None:
+        if not _TYPES:
+            _TYPES.update(files.load_types())
+        sub = _TYPES.get(Path(path).suffix.lower().lstrip("."), "Other")
+    return Path(folder) / FILED / sub
 
 
 def report_path(folder, kind, done_path):
-    suffix = "_report.xlsx" if kind == "statement" else "_clean.xlsx"
-    return Path(folder) / REPORTS / f"{Path(done_path).stem}{suffix}"
+    return Path(folder) / REPORTS / f"{Path(done_path).stem}{KINDS[kind][2] or '_report'}.xlsx"
+
+
+def filed_files(folder, kind):
+    where = Path(folder) / FILED / KINDS[kind][1]
+    return sorted(p for p in where.iterdir() if is_candidate(p)) if where.is_dir() else []
+
+
+def latest_ledger(folder):
+    ledgers = filed_files(folder, "ledger")
+    return max(ledgers, key=lambda p: p.stat().st_mtime) if ledgers else None
 
 
 def parse_for(module, argv):
@@ -268,10 +400,18 @@ def parse_for(module, argv):
     return parser.parse_args(argv)
 
 
-def run_tool(kind, source, output):
+def run_tool(kind, source, output, folder=None):
     """Run the matching tool exactly as if it had been typed on the command line."""
     source, output = str(source), str(output)
-    if kind == "statement":
+    if kind == "payout":
+        banks = [str(p) for p in filed_files(folder, "statement")] if folder else []
+        payout.run(parse_for(payout, [source, "-o", output] + (["--bank", *banks] if banks else [])))
+    elif kind == "supplier":
+        ledger = latest_ledger(folder) if folder else None
+        if ledger is None:
+            sys.exit("No payables ledger yet. Drop your ledger export (CSV or Excel) into the inbox.")
+        supplier.run(parse_for(supplier, [source, "--ledger", str(ledger), "-o", output]))
+    elif kind == "statement":
         argv = [source, "-o", output]
         budget = ROOT / "budget.csv"
         if budget.exists():
@@ -311,6 +451,8 @@ def short_summary(text, kind="statement"):
                 or "WARNING" in line.upper()
             if line.startswith("  - ") and "WARNING" not in line.upper():
                 wanted = False
+        elif kind in ("payout", "supplier"):
+            wanted = not plain.startswith("Saved to") and bool(plain)
         else:                                                   # contacts and plain spreadsheets: show the result lines
             wanted = line.startswith("  - ") and not plain.startswith("- Column") or "WARNING" in line.upper()
             if plain.startswith("Saved to"):
@@ -343,7 +485,7 @@ def send_to_attention(folder, path, message):
         return
     target.with_name(target.name + ".problem.txt").write_text(
         f"{target.name} could not be turned into a report.\r\n\r\nWhy: {message}\r\n\r\n"
-        "To try again, fix the problem and move the file back into the Statement Inbox folder.\r\n",
+        "To try again, fix the problem and move the file back into the Inbox folder.\r\n",
         encoding="utf-8")
     say(f"[{stamp()}] {path.name}: could not read it.")
     say(f"    Why: {message}")
@@ -354,25 +496,58 @@ def send_to_attention(folder, path, message):
                f"{path.name}\n\n{message}\n\nIt was moved to the 'Needs attention' folder.")
 
 
-def handle_new_file(folder, path, open_report=False):
-    say(f"[{stamp()}] New file: {path.name}")
-    try:
-        kind = identify(path)
-    except SystemExit as exit_signal:
-        return send_to_attention(folder, path, str(exit_signal.code))
-    except Exception as exc:
-        return send_to_attention(folder, path, f"I could not open it ({type(exc).__name__}: {exc})")
+def handle_new_file(folder, path, open_report=False, kind=None, announced=False):
+    """Sort one file and build its report. Returns (kind, where the original went) or (None, None)."""
+    folder, path = Path(folder), Path(path)
+    if not announced:
+        say(f"[{stamp()}] New file: {path.name}")
+    if kind is None:
+        try:
+            kind = identify(path)
+        except SystemExit as exit_signal:
+            send_to_attention(folder, path, str(exit_signal.code))
+            return None, None
+        except Exception as exc:
+            send_to_attention(folder, path, f"I could not open it ({type(exc).__name__}: {exc})")
+            return None, None
+    target_dir = filed_folder(folder, kind, path)
+    if kind == "file":
+        return _file_away(folder, path, kind, target_dir,
+                          f"    Not a statement or spreadsheet. Filed in {FILED}/{target_dir.name}.")
+    if kind == "ledger":
+        kind_dir, filed = _file_away(folder, path, kind, target_dir,
+                                     "    Looks like a payables ledger. Kept: supplier statements are checked against "
+                                     "the newest one.")
+        if filed is not None:
+            try:
+                os.utime(filed)                                    # "newest ledger" = the one you dropped in last
+            except OSError:
+                pass
+        return kind_dir, filed
+    if kind == "supplier" and latest_ledger(folder) is None:
+        waiting = Path(folder) / WAITING
+        waiting.mkdir(exist_ok=True)
+        if path.parent == waiting:
+            return None, None
+        _, filed = _file_away(folder, path, kind, waiting,
+                              "    Looks like a supplier statement, but there is no payables ledger yet.\n"
+                              f"    Kept in '{WAITING}'. Drop your ledger export (CSV or Excel) into the inbox and it "
+                              "is checked straight away.")
+        return "waiting", filed
     say(f"    Looks like a {KIND_LABEL[kind]}. Building the report...")
-    done_path = unique_path(Path(folder) / DONE, path.name)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    done_path = unique_path(target_dir, path.name)
     output = unique_path(Path(folder) / REPORTS, report_path(folder, kind, done_path).name)
-    text, error = capture(run_tool, kind, path, output)
+    text, error = capture(run_tool, kind, path, output, folder)
     if error:
-        return send_to_attention(folder, path, error)
+        send_to_attention(folder, path, error)
+        return None, None
     try:
         move_with_retry(path, done_path)
     except OSError as err:
         say(f"    The report was saved, but I could not move the original out of the inbox ({err}).")
-        say("    Move it to the 'Done' folder yourself so it is not processed twice.")
+        say(f"    Move it to '{FILED}' yourself so it is not processed twice.")
+        done_path = path
     summary = short_summary(text, kind)
     if summary:
         say(summary)
@@ -383,26 +558,46 @@ def handle_new_file(folder, path, open_report=False):
             os.startfile(str(output))                          # Windows only: open it in Excel
         except OSError:
             pass
+    return kind, done_path
 
 
-def redo_statement(folder, done_file):
-    """Rebuild one statement's report after rules changed. Returns 'ok', 'locked' or 'failed'."""
+def _file_away(folder, path, kind, target_dir, message):
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = unique_path(target_dir, path.name)
     try:
-        if identify(done_file) != "statement":
-            return "skip"
-    except (SystemExit, Exception):
-        return "skip"
-    output = report_path(folder, "statement", done_file)
-    text, error = capture(run_tool, "statement", done_file, output)
+        move_with_retry(path, target)
+    except OSError as err:
+        say(f"    Could not move it ({err}). I will try again on the next check.")
+        return None, None
+    say(message)
+    log_to_file(folder, f"FILED {path.name} ({KIND_LABEL.get(kind, kind)}) -> {target.parent.name}", message)
+    return kind, target
+
+
+def redo(folder, kind, filed_file):
+    """Rebuild one report (rules changed, a new bank statement or a new ledger). 'ok', 'locked' or 'failed'."""
+    output = report_path(folder, kind, filed_file)
+    text, error = capture(run_tool, kind, filed_file, output, folder)
     if error:
         if "open in Excel" in error:
             return "locked"
         say(f"    Could not rebuild {output.name}: {error}")
-        log_to_file(folder, f"REDO PROBLEM {done_file.name}", error)
+        log_to_file(folder, f"REDO PROBLEM {Path(filed_file).name}", error)
         return "failed"
-    log_to_file(folder, f"REDO {done_file.name} -> {output.name}", text)
+    log_to_file(folder, f"REDO {Path(filed_file).name} -> {output.name}", text)
     say(f"    Rebuilt {output.name}")
     return "ok"
+
+
+def redo_statement(folder, done_file):
+    """Rebuild one bank statement's report after rules changed. Returns 'ok', 'locked', 'failed' or 'skip'."""
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            if identify(done_file) != "statement":
+                return "skip"
+    except (SystemExit, Exception):
+        return "skip"
+    return redo(folder, "statement", done_file)
 
 
 def learn_from_reports(folder, seen, immediate=False):
@@ -500,24 +695,57 @@ def add_arguments(p):
     p.add_argument("--hidden", action="store_true",
                    help="Run without a window: messages go to watch_window.log and problems show as pop-ups")
     p.add_argument("--stop", action="store_true", help="Stop a watcher that is running without a window")
+    p.add_argument("--open-folder", action="store_true", help="Open the inbox folder in File Explorer when starting")
     p.add_argument("--no-start-message", action="store_true",
                    help="With --hidden: do not show the 'now running' pop-up when starting")
 
 
 def note_ignored(folder, told):
     for path in sorted(Path(folder).iterdir()):
-        if path.is_file() and not path.name.startswith((".", "~$")) and path.name != "watch_log.txt" \
-                and path.name != "HOW THIS FOLDER WORKS.txt" and path.suffix.lower() not in SUPPORTED \
-                and path.suffix.lower() not in TEMPORARY and path not in told:
+        if path.is_dir() and path.name not in (REPORTS, FILED, ATTENTION, WAITING, "Done") and path not in told:
             told.add(path)
-            say(f"[{stamp()}] Ignoring {path.name}: I only read PDF, CSV and Excel files.")
+            say(f"[{stamp()}] Ignoring the folder '{path.name}': drop the files themselves, not a folder.")
 
 
 def process_pending(folder, state, args, first_pass=False):
+    """Sort everything that has finished downloading. Returns [(kind, filed path)] for what was handled."""
     need_repeat = not (args.once and first_pass)
     min_age = 0.0 if args.once else 2.0
+    found = []
     for path in ready_files(folder, state, min_age=min_age, need_repeat=need_repeat):
-        handle_new_file(folder, path, open_report=not args.no_open and not args.once)
+        say(f"[{stamp()}] New file: {path.name}")
+        try:
+            kind = identify(path)
+        except SystemExit as exit_signal:
+            send_to_attention(folder, path, str(exit_signal.code))
+            continue
+        except Exception as exc:
+            send_to_attention(folder, path, f"I could not open it ({type(exc).__name__}: {exc})")
+            continue
+        found.append((PRIORITY[kind], path.name.lower(), path, kind))
+    handled = []
+    for _, _, path, kind in sorted(found):              # ledgers and bank statements first: the others use them
+        handled.append(handle_new_file(folder, path, open_report=not args.no_open and not args.once, kind=kind,
+                                       announced=True))
+    return handled
+
+
+def follow_up(folder, handled):
+    """After new files: re-check what depends on them. Returns {(kind, path)} still to rebuild."""
+    kinds = {k for k, _ in handled}
+    fresh = {p for _, p in handled}
+    todo = set()
+    if "statement" in kinds:                                     # new bank statement: re-check marketplace payouts
+        todo |= {("payout", p) for p in filed_files(folder, "payout") if p not in fresh}
+    if "ledger" in kinds:                                        # new ledger: waiting statements, and re-check the rest
+        waiting = Path(folder) / WAITING
+        for path in sorted(p for p in waiting.iterdir() if is_candidate(p)) if waiting.is_dir() else []:
+            say(f"[{stamp()}] Checking {path.name} against the new payables ledger...")
+            handle_new_file(folder, path, kind="supplier", announced=True)
+        todo |= {("supplier", p) for p in filed_files(folder, "supplier") if p not in fresh}
+    if todo:
+        say(f"[{stamp()}] Re-checking {len(todo)} earlier report(s) against the new file(s)...")
+    return todo
 
 
 def run(args):
@@ -525,38 +753,48 @@ def run(args):
     folder = Path(args.folder).expanduser() if args.folder else DEFAULT_FOLDER
     if getattr(args, "stop", False):
         return stop_running(folder)
-    setup_folders(folder)
     hidden = getattr(args, "hidden", False) or sys.stdout is None              # pythonw.exe (no window) has no stdout at all
-    logfile = previous_streams = None
     if hidden:
-        logfile, previous_streams = start_hidden_logging(folder)
         NOTIFY = notify
         pdfstatement.PASSWORD_PROMPT = gui_password_prompt
+    logfile = previous_streams = beat = None
     try:
-        lock = acquire_lock(folder)
-    except SystemExit as exit_signal:
-        if hidden:
-            notify("Data Toolkit", str(exit_signal.code), block=True)
-        raise
-    beat = Heartbeat(lock)
-    beat.start()
-    if hidden and not getattr(args, "no_start_message", False):
-        notify("Data Toolkit: automatic reports are ON",
-               f"Save your bank statements (PDF, CSV or Excel) into:\n{folder}\n\n"
-               "Reports appear in its 'Reports' folder.\nThere is no window. To switch it off, "
-               "double-click 'Stop automatic reports'.")
-    try:
-        _watch(args, folder, lock)
-    except Exception as exc:
-        say(f"[{stamp()}] The automatic reports stopped because of an unexpected error:")
-        say(traceback.format_exc())
-        if hidden:
-            notify("Data Toolkit stopped", f"Automatic reports stopped unexpectedly:\n{type(exc).__name__}: {exc}\n\n"
-                   "Double-click 'Start automatic reports - no window' to start again. Details are in watch_window.log.",
-                   block=True)
-        raise
+        try:
+            notes = setup_folders(folder)                       # also moves an older 'Statement Inbox' into place
+            if hidden:
+                logfile, previous_streams = start_hidden_logging(folder)
+            lock = acquire_lock(folder)
+        except SystemExit as exit_signal:
+            if hidden:
+                notify("Data Toolkit", str(exit_signal.code), block=True)
+            raise
+        beat = Heartbeat(lock)
+        beat.start()
+        if hidden and not getattr(args, "no_start_message", False):
+            notify("Data Toolkit: automatic reports are ON",
+                   f"Drop ANY file into:\n{folder}\n\nStatements, marketplace exports and supplier statements become "
+                   "reports in its 'Reports' folder; everything else is sorted into 'Filed'.\nThere is no window. To "
+                   "switch it off, double-click 'Stop automatic reports'.")
+        for line in notes:
+            say(f"[{stamp()}] {line}")
+        if getattr(args, "open_folder", False) and hasattr(os, "startfile"):
+            try:
+                os.startfile(str(folder))                        # Windows only
+            except OSError:
+                pass
+        try:
+            _watch(args, folder, lock)
+        except Exception as exc:
+            say(f"[{stamp()}] The automatic reports stopped because of an unexpected error:")
+            say(traceback.format_exc())
+            if hidden:
+                notify("Data Toolkit stopped", f"Automatic reports stopped unexpectedly:\n{type(exc).__name__}: {exc}\n\n"
+                       "Double-click 'Start automatic reports - no window' to start again. Details are in "
+                       "watch_window.log.", block=True)
+            raise
     finally:
-        beat.stopper.set()
+        if beat is not None:
+            beat.stopper.set()
         NOTIFY = None
         pdfstatement.PASSWORD_PROMPT = None
         if logfile is not None:
@@ -570,7 +808,8 @@ def _watch(args, folder, lock):
     say("=" * 66)
     say(f" Watching: {folder}")
     say(f" Reports appear in: {folder / REPORTS}")
-    say(" Just save a bank statement (PDF, CSV or Excel) into the watched folder.")
+    say(" Drop ANY file in: statements, Shopee / Lazada / TikTok exports, supplier statements,")
+    say(" payables ledgers, spreadsheets, photos, documents. Each one is sorted for you.")
     say(" Leave this window open. Press Ctrl+C or close it to stop.")
     say("=" * 66)
     try:
@@ -589,7 +828,8 @@ def _watch(args, folder, lock):
             touch_lock(lock)
             try:
                 note_ignored(folder, told)
-                process_pending(folder, state, args, first_pass=first)
+                handled = [h for h in process_pending(folder, state, args, first_pass=first) if h[0]]
+                pending |= follow_up(folder, handled)
                 learn_from_reports(folder, learned, immediate=args.once)
             except Exception as exc:                            # never let one surprise stop the watcher
                 if str(exc) != last_problem or time.time() - last_problem_time > 60:
@@ -601,18 +841,21 @@ def _watch(args, folder, lock):
             last_seen_signature = current
             if current != signature and settled:
                 signature = current
-                pending = {p for p in (folder / DONE).iterdir() if p.is_file() and p.suffix.lower() in SUPPORTED}
+                pending |= {("statement", p) for p in filed_files(folder, "statement")}
                 if pending:
                     say(f"[{stamp()}] Your rules or budget changed. Rebuilding {len(pending)} report(s)...")
-            for done_file in sorted(pending):
-                outcome = redo_statement(folder, done_file)
+            for kind, done_file in sorted(pending, key=lambda kp: (PRIORITY[kp[0]], str(kp[1]))):
+                if not Path(done_file).exists():
+                    pending.discard((kind, done_file))
+                    continue
+                outcome = redo(folder, kind, done_file)
                 if outcome == "locked":
                     if time.time() - last_locked_note > 30:
                         last_locked_note = time.time()
-                        say(f"    {report_path(folder, 'statement', done_file).name} is open in Excel. "
+                        say(f"    {report_path(folder, kind, done_file).name} is open in Excel. "
                             "Close it and I will rebuild it.")
                     break                                       # try again on the next check
-                pending.discard(done_file)
+                pending.discard((kind, done_file))
             if args.once:
                 break
             time.sleep(args.interval)

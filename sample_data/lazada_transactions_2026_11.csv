@@ -1,0 +1,84 @@
+Transaction Date,Fee Name,Order No.,Amount,Release Status,Statement
+01 Nov 2026,Item Price Credit,LZ26110100001,38.30,Released,LZ-2026-11-W1
+01 Nov 2026,Commission,LZ26110100001,-1.92,Released,LZ-2026-11-W1
+01 Nov 2026,Payment Fee,LZ26110100001,-0.77,Released,LZ-2026-11-W1
+01 Nov 2026,Shipping Fee (Paid By Customer),LZ26110100001,1.99,Released,LZ-2026-11-W1
+01 Nov 2026,Shipping Fee Paid by Seller,LZ26110100001,-4.30,Released,LZ-2026-11-W1
+02 Nov 2026,Item Price Credit,LZ26110200002,51.90,Released,LZ-2026-11-W1
+02 Nov 2026,Commission,LZ26110200002,-2.60,Released,LZ-2026-11-W1
+02 Nov 2026,Payment Fee,LZ26110200002,-1.04,Released,LZ-2026-11-W1
+02 Nov 2026,Shipping Fee (Paid By Customer),LZ26110200002,1.99,Released,LZ-2026-11-W1
+02 Nov 2026,Shipping Fee Paid by Seller,LZ26110200002,-4.30,Released,LZ-2026-11-W1
+02 Nov 2026,Promotional Charges Vouchers,LZ26110200002,-4.15,Released,LZ-2026-11-W1
+04 Nov 2026,Item Price Credit,LZ26110400003,70.52,Released,LZ-2026-11-W1
+04 Nov 2026,Commission,LZ26110400003,-3.53,Released,LZ-2026-11-W1
+04 Nov 2026,Payment Fee,LZ26110400003,-1.41,Released,LZ-2026-11-W1
+04 Nov 2026,Shipping Fee (Paid By Customer),LZ26110400003,1.99,Released,LZ-2026-11-W1
+04 Nov 2026,Shipping Fee Paid by Seller,LZ26110400003,-4.30,Released,LZ-2026-11-W1
+06 Nov 2026,Item Price Credit,LZ26110600004,104.18,Released,LZ-2026-11-W1
+06 Nov 2026,Commission,LZ26110600004,-5.21,Released,LZ-2026-11-W1
+06 Nov 2026,Payment Fee,LZ26110600004,-2.08,Released,LZ-2026-11-W1
+06 Nov 2026,Shipping Fee (Paid By Customer),LZ26110600004,1.99,Released,LZ-2026-11-W1
+06 Nov 2026,Shipping Fee Paid by Seller,LZ26110600004,-4.30,Released,LZ-2026-11-W1
+07 Nov 2026,Item Price Credit,LZ26110700005,101.29,Released,LZ-2026-11-W1
+07 Nov 2026,Commission,LZ26110700005,-5.06,Released,LZ-2026-11-W1
+07 Nov 2026,Payment Fee,LZ26110700005,-2.03,Released,LZ-2026-11-W1
+07 Nov 2026,Shipping Fee (Paid By Customer),LZ26110700005,1.99,Released,LZ-2026-11-W1
+07 Nov 2026,Shipping Fee Paid by Seller,LZ26110700005,-4.30,Released,LZ-2026-11-W1
+09 Nov 2026,Item Price Credit,LZ26110900006,46.15,Released,LZ-2026-11-W2
+09 Nov 2026,Commission,LZ26110900006,-2.31,Released,LZ-2026-11-W2
+09 Nov 2026,Payment Fee,LZ26110900006,-0.92,Released,LZ-2026-11-W2
+09 Nov 2026,Shipping Fee (Paid By Customer),LZ26110900006,1.99,Released,LZ-2026-11-W2
+09 Nov 2026,Shipping Fee Paid by Seller,LZ26110900006,-4.30,Released,LZ-2026-11-W2
+09 Nov 2026,Promotional Charges Vouchers,LZ26110900006,-3.69,Released,LZ-2026-11-W2
+11 Nov 2026,Item Price Credit,LZ26111100007,36.46,Released,LZ-2026-11-W2
+11 Nov 2026,Commission,LZ26111100007,-1.82,Released,LZ-2026-11-W2
+11 Nov 2026,Payment Fee,LZ26111100007,-0.73,Released,LZ-2026-11-W2
+11 Nov 2026,Shipping Fee (Paid By Customer),LZ26111100007,1.99,Released,LZ-2026-11-W2
+11 Nov 2026,Shipping Fee Paid by Seller,LZ26111100007,-4.30,Released,LZ-2026-11-W2
+12 Nov 2026,Item Price Credit,LZ26111200008,19.47,Released,LZ-2026-11-W2
+12 Nov 2026,Commission,LZ26111200008,-0.97,Released,LZ-2026-11-W2
+12 Nov 2026,Payment Fee,LZ26111200008,-0.39,Released,LZ-2026-11-W2
+12 Nov 2026,Shipping Fee (Paid By Customer),LZ26111200008,1.99,Released,LZ-2026-11-W2
+12 Nov 2026,Shipping Fee Paid by Seller,LZ26111200008,-4.30,Released,LZ-2026-11-W2
+14 Nov 2026,Item Price Credit,LZ26111400009,40.25,Released,LZ-2026-11-W2
+14 Nov 2026,Commission,LZ26111400009,-2.01,Released,LZ-2026-11-W2
+14 Nov 2026,Payment Fee,LZ26111400009,-0.81,Released,LZ-2026-11-W2
+14 Nov 2026,Shipping Fee (Paid By Customer),LZ26111400009,1.99,Released,LZ-2026-11-W2
+14 Nov 2026,Shipping Fee Paid by Seller,LZ26111400009,-4.30,Released,LZ-2026-11-W2
+14 Nov 2026,Promotional Charges Vouchers,LZ26111400009,-3.22,Released,LZ-2026-11-W2
+16 Nov 2026,Item Price Credit,LZ26111600010,35.77,Released,LZ-2026-11-W3
+16 Nov 2026,Commission,LZ26111600010,-1.79,Released,LZ-2026-11-W3
+16 Nov 2026,Payment Fee,LZ26111600010,-0.72,Released,LZ-2026-11-W3
+16 Nov 2026,Shipping Fee (Paid By Customer),LZ26111600010,1.99,Released,LZ-2026-11-W3
+16 Nov 2026,Shipping Fee Paid by Seller,LZ26111600010,-4.30,Released,LZ-2026-11-W3
+17 Nov 2026,Item Price Credit,LZ26111700011,92.40,Released,LZ-2026-11-W3
+17 Nov 2026,Commission,LZ26111700011,-4.62,Released,LZ-2026-11-W3
+17 Nov 2026,Payment Fee,LZ26111700011,-1.85,Released,LZ-2026-11-W3
+17 Nov 2026,Shipping Fee (Paid By Customer),LZ26111700011,1.99,Released,LZ-2026-11-W3
+17 Nov 2026,Shipping Fee Paid by Seller,LZ26111700011,-4.30,Released,LZ-2026-11-W3
+19 Nov 2026,Item Price Credit,LZ26111900012,33.31,Released,LZ-2026-11-W3
+19 Nov 2026,Commission,LZ26111900012,-1.67,Released,LZ-2026-11-W3
+19 Nov 2026,Payment Fee,LZ26111900012,-0.67,Released,LZ-2026-11-W3
+19 Nov 2026,Shipping Fee (Paid By Customer),LZ26111900012,1.99,Released,LZ-2026-11-W3
+19 Nov 2026,Shipping Fee Paid by Seller,LZ26111900012,-4.30,Released,LZ-2026-11-W3
+21 Nov 2026,Item Price Credit,LZ26112100013,133.93,Released,LZ-2026-11-W3
+21 Nov 2026,Commission,LZ26112100013,-6.70,Released,LZ-2026-11-W3
+21 Nov 2026,Payment Fee,LZ26112100013,-2.68,Released,LZ-2026-11-W3
+21 Nov 2026,Shipping Fee (Paid By Customer),LZ26112100013,1.99,Released,LZ-2026-11-W3
+21 Nov 2026,Shipping Fee Paid by Seller,LZ26112100013,-4.30,Released,LZ-2026-11-W3
+22 Nov 2026,Item Price Credit,LZ26112200014,108.25,Released,LZ-2026-11-W4
+22 Nov 2026,Commission,LZ26112200014,-5.41,Released,LZ-2026-11-W4
+22 Nov 2026,Payment Fee,LZ26112200014,-2.17,Released,LZ-2026-11-W4
+22 Nov 2026,Shipping Fee (Paid By Customer),LZ26112200014,1.99,Released,LZ-2026-11-W4
+22 Nov 2026,Shipping Fee Paid by Seller,LZ26112200014,-4.30,Released,LZ-2026-11-W4
+24 Nov 2026,Item Price Credit,LZ26112400015,124.26,Released,LZ-2026-11-W4
+24 Nov 2026,Commission,LZ26112400015,-6.21,Released,LZ-2026-11-W4
+24 Nov 2026,Payment Fee,LZ26112400015,-2.49,Released,LZ-2026-11-W4
+24 Nov 2026,Shipping Fee (Paid By Customer),LZ26112400015,1.99,Released,LZ-2026-11-W4
+24 Nov 2026,Shipping Fee Paid by Seller,LZ26112400015,-4.30,Released,LZ-2026-11-W4
+26 Nov 2026,Item Price Credit,LZ26112600016,101.03,Released,LZ-2026-11-W4
+26 Nov 2026,Commission,LZ26112600016,-5.05,Released,LZ-2026-11-W4
+26 Nov 2026,Payment Fee,LZ26112600016,-2.02,Released,LZ-2026-11-W4
+26 Nov 2026,Shipping Fee (Paid By Customer),LZ26112600016,1.99,Released,LZ-2026-11-W4
+26 Nov 2026,Shipping Fee Paid by Seller,LZ26112600016,-4.30,Released,LZ-2026-11-W4

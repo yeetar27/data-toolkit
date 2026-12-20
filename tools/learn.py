@@ -4,7 +4,7 @@ In a report, open the 'Uncategorised' sheet, type a category next to each mercha
 and save the file. The watcher (or this command) adds one line per merchant to my_rules.csv, so
 from then on every statement labels that merchant by itself.
 
-    python toolkit.py learn "Statement Inbox/Reports/nov_report.xlsx"
+    python toolkit.py learn "Inbox/Reports/nov_report.xlsx"
 
 In the 'Your category' column:
   - pick a category from the drop-down list (or type its name), or

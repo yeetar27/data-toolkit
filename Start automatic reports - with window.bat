@@ -6,9 +6,7 @@ if errorlevel 1 (
   pause
   exit /b
 )
-if not exist "%~dp0Statement Inbox" mkdir "%~dp0Statement Inbox"
-start "" explorer "%~dp0Statement Inbox"
-python toolkit.py watch
+python toolkit.py watch --open-folder
 echo.
 echo The automatic reports have stopped. Double-click this file again to restart them.
 pause

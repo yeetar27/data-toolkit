@@ -9,6 +9,10 @@ Creates in sample_data/:
     sales_2026_09.csv, sales_2026_10.csv, sales_2026_11.csv                              (merge)
     bank_pdf_account.pdf, card_pdf.pdf                                                   (finance, PDF statements)
     messy_contacts.csv                                                                   (contacts)
+    shopee_income_2026_11.xlsx, lazada_transactions_2026_11.csv, tiktok_settlements_2026_11.csv,
+    seller_bank_2026_11.csv                                                              (payout)
+    payables_ledger_2026_11.xlsx, kopi_king_statement_nov2026.csv,
+    ah_huat_statement_nov2026.pdf                                                        (supplier)
 The 'files' tool needs a messy folder; make_messy_folder() builds one on demand (see demo.py).
 Never commit your own statements or contact lists to GitHub.
 """
@@ -371,6 +375,230 @@ def make_messy_folder(folder):
 
 # --------------------------------------------------------------------------
 
+# --------------------------------------------------------------------------
+# Marketplace payouts: Shopee (one row per order), Lazada (one row per fee line), TikTok Shop,
+# and the seller's bank statement. Problems are planted on purpose so the payout tool has something to find.
+# --------------------------------------------------------------------------
+
+PLANTED = {
+    "shopee_short_order": 7,                    # the 7th Shopee order is paid S$2.00 less than its fees explain
+    "shopee_high_fee_order": 14,                # the 14th: fees are 35% of the sale
+    "shopee_refund_order": 21,                  # the 21st: refunded, so a negative payout
+    "shopee_missing_week": 3,                   # this week's withdrawal never reached the bank
+    "lazada_short_statement": "LZ-2026-11-W3",  # the bank deposit is S$15.00 short
+}
+
+
+def _orders(rnd, prefix, count, start=date(2026, 11, 1)):
+    for i in range(1, count + 1):
+        day = start + timedelta(days=(i - 1) * 27 // count)
+        yield f"{prefix}{day:%y%m%d}{i:05d}", day, round(rnd.uniform(18, 140), 2), i
+
+
+def write_marketplace(out):
+    rnd = random.Random(7)
+    bank_in = []                                                   # (date, description, amount)
+
+    # Shopee income report: title lines, then one row per order; payouts released 3-5 days later
+    rows, by_day = [], {}
+    for order, day, price, n in _orders(rnd, "SG", 28):
+        voucher = -round(price * 0.05, 2) if rnd.random() < 0.3 else 0.0
+        commission, service = -round(price * 0.06, 2), -round(price * 0.04, 2)
+        transaction = -round(price * 0.02, 2)
+        buyer_ship, actual_ship = 2.99, -round(rnd.choice([3.5, 4.2, 5.0]), 2)
+        refund = 0.0
+        if n == PLANTED["shopee_high_fee_order"]:
+            price, voucher = 20.00, 0.0
+            commission, service, transaction = -4.00, -2.00, -1.00
+        if n == PLANTED["shopee_refund_order"]:
+            refund = -price
+        released = round(price + voucher + commission + service + transaction + buyer_ship + actual_ship + refund, 2)
+        if n == PLANTED["shopee_short_order"]:
+            released = round(released - 2.00, 2)
+        paid = day + timedelta(days=rnd.choice([3, 4, 5]))
+        rows.append([order, day.strftime("%Y-%m-%d"), paid.strftime("%Y-%m-%d"), price, voucher, commission,
+                     service, transaction, buyer_ship, actual_ship, refund, released])
+        by_day[paid] = round(by_day.get(paid, 0) + released, 2)
+    header = ["Order ID", "Order Creation Date", "Payout Completed Date", "Original Product Price", "Seller Voucher",
+              "Commission Fee", "Service Fee", "Transaction Fee", "Shipping Fee Paid by Buyer", "Actual Shipping Fee",
+              "Refund Amount", "Total Released Amount"]
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Income"
+    ws.append(["Shopee Income Report (SAMPLE, not real)"])
+    ws.append(["Shop: Demo Kopi Store", "Period: 01 Nov 2026 - 30 Nov 2026"])
+    ws.append([])
+    ws.append(header)
+    for r in sorted(rows, key=lambda r: r[2]):
+        ws.append(r)
+    wb.save(out / "shopee_income_2026_11.xlsx")
+    # Shopee pays the seller balance out once a week (every Monday)
+    week, weeks = 0, {}
+    for paid in sorted(by_day):
+        monday = paid + timedelta(days=(7 - paid.weekday()) % 7 or 7)
+        weeks[monday] = round(weeks.get(monday, 0) + by_day[paid], 2)
+    for week, (monday, amount) in enumerate(sorted(weeks.items()), start=1):
+        if week != PLANTED["shopee_missing_week"]:
+            bank_in.append((monday, "SHOPEE SINGAPORE PRIVATE LIMITED SELLER PAYOUT", amount))
+    bank_in.append((date(2026, 11, 19), "SHOPEE SINGAPORE PRIVATE LIMITED", 512.30))   # no settlement record
+
+    # Lazada transaction statement: one row per fee line, grouped into weekly statements
+    lines = []
+    statements = {}
+    for order, day, price, n in _orders(rnd, "LZ", 16):
+        week_no = min(4, (day.day - 1) // 7 + 1)
+        statement = f"LZ-2026-11-W{week_no}"
+        parts = [("Item Price Credit", price), ("Commission", -round(price * 0.05, 2)),
+                 ("Payment Fee", -round(price * 0.02, 2)), ("Shipping Fee (Paid By Customer)", 1.99),
+                 ("Shipping Fee Paid by Seller", -4.30)]
+        if rnd.random() < 0.3:
+            parts.append(("Promotional Charges Vouchers", -round(price * 0.08, 2)))
+        for name, amount in parts:
+            lines.append([day.strftime("%d %b %Y"), name, order, f"{amount:.2f}", "Released", statement])
+            statements[statement] = round(statements.get(statement, 0) + amount, 2)
+    with open(out / "lazada_transactions_2026_11.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["Transaction Date", "Fee Name", "Order No.", "Amount", "Release Status", "Statement"])
+        w.writerows(lines)
+    for statement, amount in sorted(statements.items()):
+        week_no = int(statement[-1])
+        paid = date(2026, 11, 1) + timedelta(days=7 * week_no + 2)
+        if statement == PLANTED["lazada_short_statement"]:
+            amount = round(amount - 15.00, 2)
+        bank_in.append((paid, "LAZADA SOUTH EAST ASIA PTE LTD", amount))
+
+    # TikTok Shop settlements: one row per order or adjustment, paid out the next day
+    with open(out / "tiktok_settlements_2026_11.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["Order/adjustment ID", "Type", "Order settled time", "Total revenue", "TikTok Shop commission fee",
+                    "Transaction fee", "Affiliate commission", "Shipping cost", "Refund amount",
+                    "Total settlement amount"])
+        daily = {}
+        for order, day, price, n in _orders(rnd, "TT", 12):
+            settled = day + timedelta(days=7)
+            fees = [-round(price * 0.0428, 2), -round(price * 0.03, 2), -round(price * 0.1, 2) if rnd.random() < 0.4
+                    else 0.0, -3.20]
+            total = round(price + sum(fees), 2)
+            w.writerow([order, "Order", settled.strftime("%Y/%m/%d"), price, *fees, 0.0, total])
+            daily[settled] = round(daily.get(settled, 0) + total, 2)
+        refund_day = date(2026, 11, 24)
+        w.writerow(["TT-ADJ-0001", "Refund", refund_day.strftime("%Y/%m/%d"), 0.0, 0.0, 0.0, 0.0, 0.0, -25.90,
+                    -25.90])
+        daily[refund_day] = round(daily.get(refund_day, 0) - 25.90, 2)
+    for settled, amount in sorted(daily.items()):
+        if amount > 0:
+            bank_in.append((settled + timedelta(days=1), "TIKTOK PTE LTD SETTLEMENT", amount))
+
+    # The seller's bank statement: the deposits above plus everyday business spending
+    spend = [(date(2026, 11, 2), "GIRO - SP SERVICES", -88.60), (date(2026, 11, 5), "NINJA VAN SINGAPORE", -64.00),
+             (date(2026, 11, 12), "PAYNOW TRANSFER TO AH HUAT PACKAGING", -1200.00),
+             (date(2026, 11, 20), "FAIRPRICE XTRA", -45.30), (date(2026, 11, 27), "SINGTEL MOBILE", -42.00)]
+    with open(out / "seller_bank_2026_11.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["Transaction Date", "Transaction Details", "Withdrawals", "Deposits"])
+        for d, desc, amt in sorted(bank_in + spend):
+            w.writerow([d.strftime("%d/%m/%Y"), desc, f"{-amt:,.2f}" if amt < 0 else "",
+                        f"{amt:,.2f}" if amt > 0 else ""])
+
+
+# --------------------------------------------------------------------------
+# Supplier statements and a payables ledger (problems planted on purpose)
+# --------------------------------------------------------------------------
+
+def write_suppliers(out):
+    ledger = [
+        # date, supplier, invoice no, description, debit (payments), credit (invoices)
+        ("2026-10-20", "Ah Huat Packaging Pte Ltd", "AH-1030", "Invoice - carton boxes", "", 1200.00),
+        ("2026-11-03", "Ah Huat Packaging Pte Ltd", "AH-1038", "Invoice - bubble wrap", "", 860.00),
+        ("2026-11-07", "Ah Huat Packaging Pte Ltd", "AH-1039", "Invoice - tape", "", 450.00),        # typo: really 405
+        ("2026-11-10", "Ah Huat Packaging Pte Ltd", "AH-1040", "Invoice - mailers", "", 312.50),
+        ("2026-11-11", "Ah Huat Packaging Pte Ltd", "AH-1040", "Invoice - mailers", "", 312.50),      # entered twice
+        ("2026-11-12", "Ah Huat Packaging Pte Ltd", "AH1041", "Invoice - labels", "", 98.00),
+        ("2026-11-15", "Ah Huat Packaging Pte Ltd", "PMT-5521", "Payment - PayNow", 1200.00, ""),
+        ("2026-11-28", "Ah Huat Packaging Pte Ltd", "PMT-5602", "Payment - PayNow", 860.00, ""),  # not received yet
+        ("2026-12-02", "Ah Huat Packaging Pte Ltd", "AH-1047", "Invoice - boxes", "", 150.00),   # after statement date
+        ("2026-11-04", "Kopi King Supplies", "INV-2201", "Invoice - coffee beans", "", 640.00),
+        ("2026-11-18", "Kopi King Supplies", "INV-2209", "Invoice - condensed milk", "", 220.00),
+        ("2026-11-25", "Kopi King Supplies", "PAY-0099", "Payment - GIRO", 640.00, ""),
+        ("2026-11-09", "Lim Brothers Trading", "LB/7781", "Invoice - cups", "", 330.00),
+    ]
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Payables"
+    ws.append(["Payables ledger - Demo Kopi Store (SAMPLE, not real)"])
+    ws.append([])
+    ws.append(["Date", "Supplier", "Invoice No", "Description", "Debit", "Credit"])
+    for row in ledger:
+        ws.append(list(row))
+    wb.save(out / "payables_ledger_2026_11.xlsx")
+
+    with open(out / "kopi_king_statement_nov2026.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["Kopi King Supplies (SAMPLE)"])
+        w.writerow(["Statement of Account for Demo Kopi Store", "", "", "30 Nov 2026"])
+        w.writerow([])
+        w.writerow(["Date", "Reference", "Type", "Amount"])
+        w.writerows([["04/11/2026", "INV-2201", "Invoice", "640.00"], ["18/11/2026", "INV-2209", "Invoice", "220.00"],
+                     ["25/11/2026", "PAY-0099", "Payment received", "640.00"],
+                     ["27/11/2026", "CN-77", "Credit Note", "40.00"]])          # credit note missing from your books
+    try:
+        write_supplier_pdf(out)
+    except ImportError:
+        pass
+
+
+def write_supplier_pdf(out):
+    """Ah Huat Packaging's statement of account as a PDF (Date | Invoice No | Description | Debit | Credit | Balance)."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    lines = [("16/11/2026", "RCPT-889", "Payment received - thank you", None, 1200.00),
+             ("03/11/2026", "AH-1038", "Bubble wrap", 860.00, None), ("07/11/2026", "AH-1039", "Packing tape", 405.00, None),
+             ("10/11/2026", "AH-1040", "Mailer bags", 312.50, None), ("12/11/2026", "AH-01041", "Labels", 98.00, None),
+             ("22/11/2026", "AH-1043", "Carton boxes", 275.00, None)]           # AH-1043 is not in your books
+    lines.sort(key=lambda r: datetime.strptime(r[0], "%d/%m/%Y"))
+    c = canvas.Canvas(str(out / "ah_huat_statement_nov2026.pdf"), pagesize=A4)
+    y = 800
+    for text, size in (("Ah Huat Packaging Pte Ltd", 14), ("STATEMENT OF ACCOUNT (SAMPLE, not real)", 11),
+                       ("To: Demo Kopi Store        Statement date: 30/11/2026", 9)):
+        c.setFont("Helvetica-Bold" if size > 9 else "Helvetica", size)
+        c.drawString(40, y, text)
+        y -= 20
+    y -= 10
+    xs = {"date": 40, "ref": 110, "desc": 190, "debit": 400, "credit": 470, "balance": 545}
+    c.setFont("Helvetica-Bold", 9)
+    for key, label in (("date", "Date"), ("ref", "Invoice No"), ("desc", "Description")):
+        c.drawString(xs[key], y, label)
+    for key, label in (("debit", "Debit"), ("credit", "Credit"), ("balance", "Balance")):
+        c.drawRightString(xs[key], y, label)
+    y -= 18
+    c.setFont("Helvetica", 9)
+    balance = 1200.00
+    c.drawString(xs["date"], y, "01/11/2026")
+    c.drawString(xs["desc"], y, "Balance brought forward")
+    c.drawRightString(xs["balance"], y, f"{balance:,.2f}")
+    y -= 15
+    for d, ref, desc, debit, credit in lines:
+        balance += (debit or 0) - (credit or 0)
+        c.drawString(xs["date"], y, d)
+        c.drawString(xs["ref"], y, ref)
+        c.drawString(xs["desc"], y, desc)
+        if debit:
+            c.drawRightString(xs["debit"], y, f"{debit:,.2f}")
+        if credit:
+            c.drawRightString(xs["credit"], y, f"{credit:,.2f}")
+        c.drawRightString(xs["balance"], y, f"{balance:,.2f}")
+        y -= 15
+    y -= 10
+    c.setFont("Helvetica-Bold", 9)
+    c.drawString(xs["desc"], y, "Closing balance")
+    c.drawRightString(xs["balance"], y, f"{balance:,.2f}")
+    c.setFont("Helvetica", 8)
+    c.drawString(40, 40, "Please pay within 30 days. Page 1 of 1")
+    c.save()
+
+
 def make_all(out=DEFAULT_OUT):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -382,6 +610,8 @@ def make_all(out=DEFAULT_OUT):
     write_messy_sales(out)
     write_monthly_sales(out)
     write_messy_contacts(out)
+    write_marketplace(out)
+    write_suppliers(out)
     try:                                   # the sample PDFs need the optional 'reportlab' library
         write_pdf_account(tx, out)
         write_pdf_card(tx, out)

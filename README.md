@@ -1,18 +1,21 @@
 # Data Toolkit
 
-One command-line toolkit for the boring spreadsheet and file jobs: turn bank statements into spending reports, clean any messy spreadsheet, merge files, tidy contact lists and organise messy folders.
+One toolkit for the boring finance and file jobs: turn bank statements into spending reports, check Shopee / Lazada / TikTok Shop payouts against the bank, reconcile supplier statements against your books, clean any messy spreadsheet, merge files, tidy contact lists and organise messy folders. Or just drop any file into one **Inbox** folder and it is sorted and reported for you.
 
 Everything runs on your own computer. Nothing is uploaded anywhere.
 
-<!-- Add a screenshot or GIF of a report here, e.g.
-![Finance report](docs/finance-report.png)
--->
+![Spending report](docs/finance-report.png)
+
+*All screenshots use the fake sample data in `sample_data/`, with problems planted on purpose.*
 
 | Tool | What it does | Example |
 |---|---|---|
 | `finance` | Bank/card statements into a categorised monthly report, with budget check | `python toolkit.py finance statement.csv` |
 | `clean` | Cleans **any** messy spreadsheet: dates, numbers, capitalisation, duplicates, plus a column profile | `python toolkit.py clean messy.xlsx` |
 | `merge` | Combines many CSV/Excel files (one per month or branch) into one table | `python toolkit.py merge jan.csv feb.csv` |
+| `payout` | Marketplace settlements (Shopee, Lazada, TikTok Shop) checked order by order and matched to your bank deposits | `python toolkit.py payout shopee.xlsx --bank statement.pdf` |
+| `supplier` | A supplier's statement of account reconciled against your payables ledger | `python toolkit.py supplier statement.pdf --ledger ledger.xlsx` |
+| `watch` | One Inbox folder: drop any file in, it is identified, sorted and turned into a report | `python toolkit.py watch` |
 | `contacts` | Cleans a customer/member list: names, emails, phone numbers, duplicates | `python toolkit.py contacts people.csv` |
 | `files` | Sorts a messy folder (like Downloads) into sub-folders, with preview and undo | `python toolkit.py files "C:\\Users\\You\\Downloads"` |
 | `demo` | Runs every tool on fake sample data so you can see the results | `python toolkit.py demo` |
@@ -20,7 +23,7 @@ Everything runs on your own computer. Nothing is uploaded anywhere.
 ## Quick start
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/data-toolkit.git
+git clone https://github.com/yeetar27/data-toolkit.git
 cd data-toolkit
 pip install -r requirements.txt
 
@@ -105,24 +108,69 @@ python toolkit.py finance sep.pdf oct.pdf nov.pdf
 - **Scans and photos cannot be read**, only PDFs that contain real text, which is what banks produce.
 - Layouts differ between banks. If one is misread, open an issue with a copy that has your name, account number and real amounts blanked out.
 
-## watch: automatic reports (save a file, get a report)
+## payout: are your marketplace payouts all there?
+
+```bash
+python toolkit.py payout shopee_income.xlsx lazada_transactions.csv tiktok_settlements.csv --bank statement.pdf
+```
+
+Marketplaces pay one lump sum after taking commission, service and transaction fees, vouchers, shipping and refunds. This tool reads the settlement export from Seller Centre (one row per order, or one row per fee line) and:
+
+- breaks every order into **sales, fees, discounts and vouchers, shipping and refunds**, and shows fees as a % of sales,
+- checks each order's payout adds up, and flags **negative payouts** (refunds and clawbacks) and **unusually high fees** (`--high-fee 25` sets the %),
+- matches every payout to a **bank deposit**, also when several days were paid out together as one weekly deposit,
+- lists payouts that **never reached the bank**, deposits that were **short**, and marketplace deposits with **no settlement record**.
+
+![Payout problems](docs/payout-check.png)
+
+The `Problems` sheet is the to-do list. Try it with `sample_data/shopee_income_2026_11.xlsx`, `lazada_transactions_2026_11.csv`, `tiktok_settlements_2026_11.csv` and `seller_bank_2026_11.csv`, which contain planted problems. Export layouts change: if a file is not recognised the message says which columns were missing.
+
+## supplier: does your supplier agree with your books?
+
+```bash
+python toolkit.py supplier supplier_statement.pdf --ledger payables_ledger.xlsx
+```
+
+![Supplier check](docs/supplier-check.png)
+
+Lines up a supplier's statement of account (PDF, CSV or Excel) with your payables ledger, invoice by invoice:
+
+- **matched**, including invoice numbers written differently (`AH-01041` vs `AH1041`) and payments with different references but the same amount and date,
+- **amount differs** (a typo in your books, or a price the supplier changed),
+- **on their statement but not in your books**, and **in your books but not on their statement** (payments in transit, credit notes not applied),
+- **entered twice**,
+- both balances, the difference, and how much of it the lines explain (ideally all of it).
+
+The ledger can hold every supplier: the right one is picked from the invoice numbers or the name on the statement (`--supplier "Name"` to choose). Lines in your books dated after the statement date are left out, and a "balance brought forward" is compared against your older lines in one total.
+
+## watch: one Inbox for every file
 
 ```bash
 python toolkit.py watch
 ```
 
-Leave this running. Save a bank statement (PDF, CSV or Excel) in your **Statement Inbox** folder (inside the toolkit folder, next to `toolkit.py`) and the finished report appears in its `Reports` folder a few seconds later.
+Leave this running and drop **any** file into the **Inbox** folder (inside the toolkit folder, next to `toolkit.py`). Within a few seconds it is identified and sorted:
 
-- **It works out what the file is by itself:** a bank or card statement (PDF, CSV or Excel), a contact list, or any other messy spreadsheet, and runs the matching tool.
+| You drop in | What happens |
+|---|---|
+| Bank or card statement (PDF, CSV, Excel) | spending report in `Reports` |
+| Shopee / Lazada / TikTok Shop settlement | payout check against the bank statements already filed |
+| Supplier statement of account | checked against your newest payables ledger |
+| Payables ledger | kept; waiting supplier statements are checked against it straight away |
+| Contact list / any other spreadsheet | cleaned copy in `Reports` |
+| Anything else (photo, document, zip, audio...) | filed by type: `Filed/Images`, `Filed/Documents`... |
+
+- **Originals are sorted** into `Filed/<kind>` (`Filed/Bank statements`, `Filed/Supplier statements`...), or `Needs attention` with a `.problem.txt` note saying why. Nothing is ever deleted or overwritten.
+- **Order does not matter.** A supplier statement that arrives before any ledger waits in `Waiting for ledger`. A new bank statement re-checks earlier payout reports; a new ledger re-checks earlier supplier reports.
 - **It never touches half-downloaded files.** It waits until the file stops growing (`.crdownload` and other temporary files are ignored).
-- **Originals are filed away:** `Done` once a report exists, or `Needs attention` with a `.problem.txt` note saying why if the file could not be read. Nothing is ever deleted or overwritten, and the same file is never processed twice.
-- **Edit `my_rules.csv` or `budget.csv` and your reports rebuild themselves.** If a report is open in Excel it waits until you close it.
-- **Password-protected PDFs** ask for the password in the window (hidden, never saved to disk; it is remembered in memory until you close the window, so a batch of statements asks once).
-- Options: `--folder "C:\some\folder"` to watch a different folder, `--no-open` to stop reports opening in Excel automatically, `--once` to process what is there and stop.
+- **Edit `my_rules.csv` or `budget.csv` and your statement reports rebuild themselves.** If a report is open in Excel it waits until you close it.
+- **Password-protected PDFs** ask for the password (hidden, never saved to disk; remembered in memory until you stop it).
+- Upgrading from an older version: a `Statement Inbox` folder is renamed to `Inbox` and its `Done` files are sorted into `Filed` automatically.
+- Options: `--folder "C:\some\folder"` to watch a different folder, `--no-open` to stop reports opening in Excel, `--once` to process what is there and stop.
 
-**Without a black window:** run it with `--hidden` (the `Start automatic reports - no window.vbs` file does this). Then nothing is shown on screen: messages go to `watch_window.log` in the inbox folder, a pop-up appears if a file cannot be read, and a PDF password is asked for in a small pop-up. Stop it with `python toolkit.py watch --stop` (the `Stop automatic reports.bat` file).
+**Without a black window:** run it with `--hidden` (the `Start automatic reports - no window.vbs` file does this). Messages go to `watch_window.log` in the Inbox, a pop-up appears if a file cannot be read, and a PDF password is asked for in a small pop-up. Stop it with `python toolkit.py watch --stop` (the `Stop automatic reports.bat` file).
 
-Keep the inbox folder **outside** your GitHub project. The `.gitignore` also blocks it as a safety net.
+The `.gitignore` blocks the Inbox and everything in it, so your files are never uploaded to GitHub.
 
 ## clean: any messy spreadsheet
 
@@ -189,13 +237,14 @@ pip install pytest
 python -m pytest
 ```
 
-The tests check parsing, categorisation, and that the same transactions in three different bank layouts produce identical totals. They also cover duplicate handling, the file organiser's undo, and every command-line tool.
+175 automated tests check parsing, categorisation, and that the same transactions in three different bank layouts produce identical totals. They also check that every planted problem in the marketplace and supplier samples is found (and nothing else is flagged), that the Inbox sorts a mixed pile of files correctly in any order, PDF edge cases, duplicate handling, the file organiser's undo, and every command-line tool. Without the optional PDF libraries the PDF tests are skipped.
 
 ## Project structure
 
 ```
 toolkit.py             the command-line entry point
-tools/                 finance.py, clean.py, merge.py, contacts.py, files.py, watch.py, learn.py, pdfstatement.py, common.py
+tools/                 finance.py, payout.py, supplier.py, clean.py, merge.py, contacts.py, files.py, watch.py,
+                       learn.py, pdfstatement.py, common.py
 rules/                 categories.csv (about 1,000 keywords), file_types.csv
 make_sample_data.py    creates fake sample data for every tool
 sample_data/           fake input files
@@ -210,6 +259,8 @@ demo.py                what `toolkit.py demo` runs
 - Categorisation is keyword-based, not AI. It is transparent and editable, but only knows the merchants in the rules files.
 - Phone cleaning is built for Singapore numbers; other countries' numbers are kept as written and flagged.
 - PDF statements are read with a generic layout detector, not bank-specific code, so unusual layouts may need a check. Scanned PDFs are not supported.
+- Marketplace exports and supplier statements were built and tested against realistic sample layouts, not every real export. If a real file is not recognised, the message names the missing columns.
+- Supplier statement PDFs are read from a table with Date, Invoice and Debit / Credit / Amount / Balance columns. Scanned statements are not supported.
 - Wallet top-ups (PayLah, GrabPay) are treated as transfers; change this in `my_rules.csv` if you prefer.
 
 ## Ideas for next steps
@@ -217,6 +268,8 @@ demo.py                what `toolkit.py demo` runs
 - Optional AI-assisted categorisation for merchants no rule matches
 - Recurring-payment detection (find forgotten subscriptions)
 - Invoice and receipt reading
+- More marketplace layouts (Amazon, Zalora, Qoo10) and more banks (OCBC, UOB)
+- Journal entries and a trial balance from a statement
 
 ## License
 

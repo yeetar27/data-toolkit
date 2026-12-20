@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 
 import make_sample_data as sample
-from tools import clean, common, contacts, files, finance, learn, merge, pdfstatement, watch
+from tools import clean, common, contacts, files, finance, learn, merge, payout, pdfstatement, supplier, watch
 import toolkit
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -413,7 +413,8 @@ def test_demo_runs_end_to_end(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     toolkit.main(["demo"])
     names = {p.name for p in (tmp_path / "demo_output").glob("*.xlsx")}
-    expected = {"finance_report.xlsx", "sales_clean.xlsx", "sales_merged.xlsx", "contacts_clean.xlsx"}
+    expected = {"finance_report.xlsx", "sales_clean.xlsx", "sales_merged.xlsx", "contacts_clean.xlsx",
+                "payout_report.xlsx", "supplier_report.xlsx"}
     assert expected <= names <= expected | {"finance_report_from_pdf.xlsx"}
 
 
@@ -732,7 +733,19 @@ def test_watch_identifies_each_kind_of_file(tmp_path):
     assert watch.identify(tmp_path / "card_c_purchases_positive.csv") == "statement"
     assert watch.identify(tmp_path / "messy_contacts.csv") == "contacts"
     assert watch.identify(tmp_path / "messy_sales.xlsx") == "table"
+    assert watch.identify(tmp_path / "shopee_income_2026_11.xlsx") == "payout"
+    assert watch.identify(tmp_path / "lazada_transactions_2026_11.csv") == "payout"
+    assert watch.identify(tmp_path / "tiktok_settlements_2026_11.csv") == "payout"
+    assert watch.identify(tmp_path / "kopi_king_statement_nov2026.csv") == "supplier"
+    assert watch.identify(tmp_path / "payables_ledger_2026_11.xlsx") == "ledger"
+    assert watch.identify(tmp_path / "seller_bank_2026_11.csv") == "statement"
+    assert watch.identify(tmp_path / "budget.csv") == "table"
+    (tmp_path / "photo.JPG").write_bytes(b"x")
+    assert watch.identify(tmp_path / "photo.JPG") == "file"
+    _pdf_libs()
     assert watch.identify(tmp_path / "bank_pdf_account.pdf") == "statement"
+    assert watch.identify(tmp_path / "card_pdf.pdf") == "statement"
+    assert watch.identify(tmp_path / "ah_huat_statement_nov2026.pdf") == "supplier"
 
 
 def test_watch_csv_statement_becomes_report_and_original_moves_to_done(inbox, tmp_path):
@@ -740,9 +753,9 @@ def test_watch_csv_statement_becomes_report_and_original_moves_to_done(inbox, tm
     shutil.copy(tmp_path / "bank_a_single_amount.csv", inbox / "nov.csv")
     watch.run(_watch_args(inbox))
     assert _names(inbox / "Reports") == ["nov_report.xlsx"]
-    assert _names(inbox / "Done") == ["nov.csv"]
+    assert _names(inbox / "Filed" / "Bank statements") == ["nov.csv"]
     assert not (inbox / "nov.csv").exists()
-    df, _ = finance.load_many([str(inbox / "Done" / "nov.csv")])
+    df, _ = finance.load_many([str(inbox / "Filed" / "Bank statements" / "nov.csv")])
     monthly = finance.summarise(finance.enrich(df, finance.load_rules(RULES)))[0]
     assert round(monthly["Spending"].sum(), 2) == 5136.68            # same as running the tool by hand
 
@@ -756,7 +769,9 @@ def test_watch_pdf_statement_and_mixed_pile(inbox, tmp_path):
     watch.run(_watch_args(inbox))
     assert _names(inbox / "Reports") == ["bank_b_debit_credit_report.xlsx", "bank_pdf_account_report.xlsx",
                                          "messy_contacts_clean.xlsx", "messy_sales_clean.xlsx"]
-    assert (inbox / "notes.txt").exists()                            # unsupported files are left alone
+    assert _names(inbox / "Filed" / "Documents") == ["notes.txt"]   # anything else is filed by type
+    assert _names(inbox / "Filed" / "Contact lists") == ["messy_contacts.csv"]
+    assert _names(inbox / "Filed" / "Spreadsheets") == ["messy_sales.xlsx"]
 
 
 def test_watch_same_file_dropped_twice_never_overwrites(inbox, tmp_path):
@@ -765,7 +780,7 @@ def test_watch_same_file_dropped_twice_never_overwrites(inbox, tmp_path):
         shutil.copy(tmp_path / "bank_a_single_amount.csv", inbox / "nov.csv")
         watch.run(_watch_args(inbox))
     assert _names(inbox / "Reports") == ["nov (1)_report.xlsx", "nov_report.xlsx"]
-    assert _names(inbox / "Done") == ["nov (1).csv", "nov.csv"]
+    assert _names(inbox / "Filed" / "Bank statements") == ["nov (1).csv", "nov.csv"]
 
 
 def test_watch_unreadable_files_go_to_needs_attention_with_a_reason(inbox):
@@ -813,7 +828,7 @@ def test_watch_rebuilds_reports_when_rules_change_and_waits_if_excel_has_one_ope
     sample.make_all(tmp_path)
     shutil.copy(tmp_path / "bank_a_single_amount.csv", inbox / "nov.csv")
     watch.run(_watch_args(inbox))
-    done_file = inbox / "Done" / "nov.csv"
+    done_file = inbox / "Filed" / "Bank statements" / "nov.csv"
     report = inbox / "Reports" / "nov_report.xlsx"
     mine = tmp_path / "my_rules.csv"
     mine.write_text("koufu,Lunch\n")
@@ -940,6 +955,7 @@ def _hidden_args(folder, **extra):
 def test_hidden_mode_writes_to_a_log_instead_of_the_screen_and_restores_output(inbox, tmp_path, capsys):
     sample.make_all(tmp_path)
     shutil.copy(tmp_path / "bank_a_single_amount.csv", inbox / "nov.csv")
+    capsys.readouterr()                                               # ignore what making the samples printed
     before = (sys.stdout, sys.stderr)
     watch.run(_hidden_args(inbox))
     assert capsys.readouterr().out == ""                              # nothing printed to a window
@@ -1272,7 +1288,7 @@ def test_watcher_saves_your_categories_then_rebuilds_the_report(inbox, tmp_path,
     assert "Saved 1 new rule(s) from nov_report.xlsx" in out
     watch.learn_from_reports(inbox, seen)                              # and never twice
     assert private.read_text().count("zxq trading") == 1
-    assert watch.redo_statement(inbox, inbox / "Done" / "nov.csv") == "ok"
+    assert watch.redo_statement(inbox, inbox / "Filed" / "Bank statements" / "nov.csv") == "ok"
     cells = str([c.value for r in openpyxl.load_workbook(report)["Transactions"].iter_rows() for c in r])
     assert "Supplies" in cells
 
@@ -1311,3 +1327,305 @@ def test_watcher_ignores_excel_lock_files_and_unreadable_reports(inbox, private,
     assert "broken_report.xlsx" in out and "~$" not in out
     watch.learn_from_reports(inbox, seen, immediate=True)               # reported once, not on every check
     assert capsys.readouterr().out == ""
+
+
+# ---------------------------------------------------------------------------
+# payout: marketplace settlements checked against the bank
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def market(tmp_path):
+    sample.make_all(tmp_path)
+    return tmp_path
+
+
+def _payout_report(market, *names, bank=True):
+    out = market / "p.xlsx"
+    argv = ["payout", *[str(market / n) for n in names], "-o", str(out)]
+    if bank:
+        argv += ["--bank", str(market / "seller_bank_2026_11.csv")]
+    toolkit.main(argv)
+    return pd.read_excel(out, sheet_name=None)
+
+
+def test_payout_reads_all_three_marketplace_layouts(market):
+    for name, platform, layout in [("shopee_income_2026_11.xlsx", "Shopee", "orders"),
+                                   ("lazada_transactions_2026_11.csv", "Lazada", "lines"),
+                                   ("tiktok_settlements_2026_11.csv", "TikTok Shop", "orders")]:
+        raw = common.read_raw(market / name)
+        assert payout.detect_layout(raw)[1] == layout
+        orders, fees, _ = payout.load_settlement(market / name)
+        assert set(orders["Platform"]) == {platform} and fees
+    shopee, _, _ = payout.load_settlement(market / "shopee_income_2026_11.xlsx")
+    assert len(shopee) == 28
+    lazada, _, _ = payout.load_settlement(market / "lazada_transactions_2026_11.csv")
+    assert len(lazada) == 16                                            # fee lines folded into one row per order
+    assert round(lazada["Net payout"].sum(), 2) == round(lazada[["Gross sales", *payout.GROUPS]].sum().sum(), 2)
+
+
+def test_payout_finds_every_planted_problem(market):
+    x = _payout_report(market, "shopee_income_2026_11.xlsx", "lazada_transactions_2026_11.csv",
+                       "tiktok_settlements_2026_11.csv")
+    problems = " | ".join(x["Problems"]["Problem"].astype(str))
+    assert "Paid S$2.00 less than its sales and fees add up to" in problems
+    assert "Fees are 35% of the sale" in problems
+    assert problems.count("Negative payout") == 2                      # the Shopee refund and the TikTok refund
+    assert "Deposit is S$15.00 short" in problems                       # the Lazada week paid short
+    assert "NOT FOUND in the bank statement" in problems                # the Shopee week never paid out
+    assert "no matching payout" in problems                             # the stray Shopee deposit of S$512.30
+    bank = x["Bank check"]
+    combined = bank[bank["Status"].astype(str).str.contains("paid together")]
+    assert len(combined) >= 4                                           # weekly Shopee withdrawals matched as a group
+    refund = bank[bank["Payout amount"] < 0]
+    assert refund["Status"].str.startswith("Nothing to deposit").all()  # a refund is not a missing deposit
+    tiktok = bank[(bank["Platform"] == "TikTok Shop") & (bank["Payout amount"] > 0)]
+    assert (tiktok["Status"] == "Matched").all()
+
+
+def test_payout_numbers_add_up(market):
+    orders, _, _ = payout.load_settlement(market / "shopee_income_2026_11.xlsx")
+    checked, note = payout.check_orders(orders)
+    assert "add up exactly" in note
+    parts = checked[["Gross sales", *payout.GROUPS]].sum(axis=1).round(2)
+    off = (checked["Net payout"] - parts).round(2)
+    assert list(off[off != 0]) == [-2.0]                                # only the planted order is out
+
+
+def test_payout_without_a_bank_statement_still_reports(market, capsys):
+    x = _payout_report(market, "tiktok_settlements_2026_11.csv", bank=False)
+    assert (x["Bank check"]["Status"].dropna() != "").all()
+    assert "Bank check:  skipped" in capsys.readouterr().out
+
+
+def test_payout_formula_check_switches_itself_off_when_columns_do_not_add_up(tmp_path):
+    path = tmp_path / "odd.csv"
+    path.write_text("Order ID,Payout Date,Product Price,Mystery Fee,Total Released Amount\n"
+                    "A1,2026-11-01,100,-5,50\nA2,2026-11-02,80,-4,20\nA3,2026-11-03,60,-3,10\n")
+    orders, _, _ = payout.load_settlement(path)
+    checked, note = payout.check_orders(orders)
+    assert "skipped" in note and not checked["Flags"].str.contains("add up").any()
+
+
+def test_payout_rejects_a_file_that_is_not_a_settlement(market):
+    with pytest.raises(SystemExit) as e:
+        payout.load_settlement(market / "bank_a_single_amount.csv")
+    assert "Order ID" in str(e.value)
+
+
+def test_deposit_matching_rules():
+    groups = pd.DataFrame({"Platform": ["Shopee"] * 3, "Key": ["a", "b", "c"],
+                           "Date": pd.to_datetime(["2026-11-01", "2026-11-02", "2026-11-10"]),
+                           "Orders": [1, 1, 1], "Amount": [10.0, 20.0, 50.0]})
+    deposits = pd.DataFrame({"Date": pd.to_datetime(["2026-11-04", "2026-11-11", "2026-11-12"]),
+                             "Description": ["SHOPEE PAYOUT", "LAZADA SOUTH EAST ASIA", "SHOPEE"],
+                             "Amount": [30.0, 50.0, 49.0], "Source": ["b"] * 3})
+    out, extra = payout.match_deposits(groups, deposits)
+    assert out["Status"].iloc[0].startswith("Matched (paid together") and out["Status"].iloc[1].startswith("Matched")
+    assert "S$1.00 short" in out["Status"].iloc[2]                       # the Lazada deposit is never used for Shopee
+    assert list(extra["Description"]) == []                              # ...and belongs in the Lazada report, not here
+
+
+# ---------------------------------------------------------------------------
+# supplier: statement of account vs payables ledger
+# ---------------------------------------------------------------------------
+
+def _supplier_report(market, statement):
+    out = market / "s.xlsx"
+    toolkit.main(["supplier", str(market / statement), "--ledger", str(market / "payables_ledger_2026_11.xlsx"),
+                  "-o", str(out)])
+    return pd.read_excel(out, sheet_name=None)
+
+
+def test_supplier_pdf_statement_every_problem_found_and_the_gap_fully_explained(market, capsys):
+    _pdf_libs()
+    x = _supplier_report(market, "ah_huat_statement_nov2026.pdf")
+    out = capsys.readouterr().out
+    assert "Ah Huat Packaging Pte Ltd" in out
+    summary = dict(zip(x["Summary"].iloc[:, 0].astype(str), x["Summary"].iloc[:, 1]))
+    assert summary["They say you owe"] == 1950.50 and summary["Your books say you owe"] == 1173.00
+    assert summary["Difference"] == 777.50 and summary["Not explained"] == 0
+    todo = x["To check"].set_index("Reference")["Result"].to_dict()
+    assert todo == {"AH-1039": "Amount differs",                                  # 405 vs 450 typo
+                    "AH-1043": "Invoice on their statement, NOT in your books",
+                    "AH-1040": "Entered twice in your books",
+                    "PMT-5602": "Payment / credit in your books, NOT on their statement"}
+    all_lines = x["All lines"]
+    notes = " ".join(all_lines["Note"].astype(str))
+    assert "same number, written differently" in notes                    # AH-01041 vs AH1041
+    assert "same amount and date" in notes                                # payment with different references
+    assert "AH-1047" not in set(all_lines["Reference"].astype(str))       # dated after the statement: left out
+
+
+def test_supplier_csv_statement_with_a_type_column(market):
+    x = _supplier_report(market, "kopi_king_statement_nov2026.csv")
+    todo = x["To check"]
+    assert list(todo["Reference"]) == ["CN-77"] and todo["Difference"].iloc[0] == -40.0
+    summary = dict(zip(x["Summary"].iloc[:, 0].astype(str), x["Summary"].iloc[:, 1]))
+    assert summary["Not explained"] == 0
+
+
+def test_supplier_needs_help_when_it_cannot_tell_the_supplier(tmp_path, market):
+    statement = tmp_path / "mystery_statement.csv"
+    statement.write_text("Date,Invoice No,Amount\n01/11/2026,ZZ-1,10.00\n")
+    with pytest.raises(SystemExit) as e:
+        toolkit.main(["supplier", str(statement), "--ledger", str(market / "payables_ledger_2026_11.xlsx")])
+    assert "--supplier" in str(e.value) and "Kopi King Supplies" in str(e.value)
+
+
+def test_supplier_recognition_does_not_grab_sales_sheets_or_bank_statements(tmp_path, market):
+    sales = tmp_path / "sales.csv"
+    sales.write_text("Date,Invoice No,Item,Qty,Unit Price,Amount\n01/11/2026,INV-1,Kopi,2,1.50,3.00\n")
+    assert supplier.classify(sales, common.read_raw(sales)) is None
+    bank = tmp_path / "bank.csv"
+    bank.write_text("Date,Description,Reference,Amount\n01/11/2026,NETS FAIRPRICE,TX88812,-12.30\n"
+                    "02/11/2026,SALARY,TX99,3200.00\n")
+    assert supplier.classify(bank, common.read_raw(bank)) is None
+    assert watch.identify(bank) == "statement"
+    assert supplier.norm_ref(" ah-01041 ") == "AH01041" and supplier.digits_ref("AH-01041") == supplier.digits_ref("AH1041")
+
+
+def test_bank_pdfs_with_legal_text_are_not_mistaken_for_supplier_statements(tmp_path):
+    _pdf_libs()
+    sample.write_pdf_account(sample.make_transactions()[:40], tmp_path, "dbs.pdf", dbs_style=True)
+    assert watch.identify(tmp_path / "dbs.pdf") == "statement"
+    assert not supplier.pdf_is_supplier_statement(
+        ["The date of this document is the statement date and the balance shown is the amount owed to the bank"])
+
+
+# ---------------------------------------------------------------------------
+# One inbox for everything
+# ---------------------------------------------------------------------------
+
+def _drop(market, inbox, *names):
+    for name in names:
+        shutil.copy(market / name, inbox / name)
+
+
+def test_inbox_sorts_a_mixed_pile_of_anything(inbox, market):
+    _pdf_libs()
+    _drop(market, inbox, "seller_bank_2026_11.csv", "shopee_income_2026_11.xlsx", "lazada_transactions_2026_11.csv",
+          "tiktok_settlements_2026_11.csv", "payables_ledger_2026_11.xlsx", "ah_huat_statement_nov2026.pdf",
+          "kopi_king_statement_nov2026.csv", "messy_contacts.csv", "messy_sales.xlsx", "bank_pdf_account.pdf")
+    (inbox / "receipt photo.jpg").write_bytes(b"\xff\xd8\xff fake jpeg")
+    (inbox / "lease agreement.docx").write_bytes(b"PK fake docx")
+    (inbox / "holiday.zip").write_bytes(b"PK fake zip")
+    (inbox / "no extension").write_text("hello")
+    watch.run(_watch_args(inbox))
+    filed = inbox / "Filed"
+    assert sorted(p.name for p in filed.iterdir()) == sorted([
+        "Archives", "Bank statements", "Contact lists", "Documents", "Images", "Marketplace payouts", "Other",
+        "Payables ledgers", "Spreadsheets", "Supplier statements"])
+    assert _names(filed / "Bank statements") == ["bank_pdf_account.pdf", "seller_bank_2026_11.csv"]
+    assert _names(filed / "Marketplace payouts") == ["lazada_transactions_2026_11.csv", "shopee_income_2026_11.xlsx",
+                                                     "tiktok_settlements_2026_11.csv"]
+    assert _names(filed / "Supplier statements") == ["ah_huat_statement_nov2026.pdf", "kopi_king_statement_nov2026.csv"]
+    assert _names(filed / "Images") == ["receipt photo.jpg"]
+    assert _names(filed / "Other") == ["no extension"]
+    assert _names(inbox / "Reports") == sorted([
+        "ah_huat_statement_nov2026_supplier_report.xlsx", "bank_pdf_account_report.xlsx",
+        "kopi_king_statement_nov2026_supplier_report.xlsx", "lazada_transactions_2026_11_payout_report.xlsx",
+        "messy_contacts_clean.xlsx", "messy_sales_clean.xlsx", "seller_bank_2026_11_report.xlsx",
+        "shopee_income_2026_11_payout_report.xlsx", "tiktok_settlements_2026_11_payout_report.xlsx"])
+    assert [p.name for p in inbox.iterdir() if p.is_file() and not p.name.startswith(".")] == \
+        [p.name for p in inbox.iterdir() if p.is_file() and p.name in ("HOW THIS FOLDER WORKS.txt", "watch_log.txt")]
+    report = pd.read_excel(inbox / "Reports" / "shopee_income_2026_11_payout_report.xlsx", sheet_name="Bank check")
+    assert report["Status"].astype(str).str.startswith("Matched").any()   # the bank statement in the pile was used
+    for name, strays in (("shopee_income_2026_11", 1), ("lazada_transactions_2026_11", 0),
+                         ("tiktok_settlements_2026_11", 0)):
+        problems = pd.read_excel(inbox / "Reports" / f"{name}_payout_report.xlsx", sheet_name="Problems")
+        assert (problems["Type"] == "Bank deposit").sum() == strays        # never another platform's deposits
+
+
+def test_supplier_statement_before_any_ledger_waits_then_is_checked(inbox, market):
+    _drop(market, inbox, "kopi_king_statement_nov2026.csv")
+    watch.run(_watch_args(inbox))
+    assert _names(inbox / watch.WAITING) == ["kopi_king_statement_nov2026.csv"]
+    assert _names(inbox / "Reports") == []
+    _drop(market, inbox, "payables_ledger_2026_11.xlsx")
+    watch.run(_watch_args(inbox))
+    assert _names(inbox / watch.WAITING) == []
+    assert _names(inbox / "Reports") == ["kopi_king_statement_nov2026_supplier_report.xlsx"]
+
+
+def test_a_later_bank_statement_rechecks_earlier_payout_reports(inbox, market, capsys):
+    _drop(market, inbox, "tiktok_settlements_2026_11.csv")
+    watch.run(_watch_args(inbox))
+    report = inbox / "Reports" / "tiktok_settlements_2026_11_payout_report.xlsx"
+    assert (pd.read_excel(report, sheet_name="Bank check")["Status"] == "No bank statement given").all()
+    capsys.readouterr()
+    _drop(market, inbox, "seller_bank_2026_11.csv")
+    args = _watch_args(inbox)
+    watch.run(args)                                                     # sorts the statement, queues the re-check
+    assert "Re-checking 1 earlier report" in capsys.readouterr().out
+    sheet = pd.read_excel(report, sheet_name="Bank check")
+    status = sheet.loc[sheet["Platform"] == "TikTok Shop", "Status"]
+    assert len(status) == 13 and status.astype(str).str.startswith(("Matched", "Nothing")).all()
+
+
+def test_older_statement_inbox_is_moved_into_the_new_layout(tmp_path, monkeypatch):
+    sample.make_all(tmp_path / "data")
+    root = tmp_path / "toolkit"
+    old = root / "Statement Inbox"
+    (old / "Done").mkdir(parents=True)
+    (old / "Reports").mkdir()
+    shutil.copy(tmp_path / "data" / "bank_a_single_amount.csv", old / "Done" / "oct.csv")
+    shutil.copy(tmp_path / "data" / "messy_contacts.csv", old / "Done" / "people.csv")
+    (old / "Reports" / "oct_report.xlsx").write_bytes(b"x")
+    monkeypatch.setattr(watch, "DEFAULT_FOLDER", root / "Inbox")
+    monkeypatch.setattr(watch, "OLD_FOLDERS", [old])
+    notes = watch.setup_folders(root / "Inbox")
+    new = root / "Inbox"
+    assert not old.exists() and not (new / "Done").exists()
+    assert _names(new / "Filed" / "Bank statements") == ["oct.csv"]
+    assert _names(new / "Filed" / "Contact lists") == ["people.csv"]
+    assert _names(new / "Reports") == ["oct_report.xlsx"]                # existing reports kept
+    assert any("Renamed" in n for n in notes) and any("Moved 2" in n for n in notes)
+    assert "Drop ANY file" in (new / "HOW THIS FOLDER WORKS.txt").read_text()
+
+
+def test_an_old_watcher_still_running_blocks_the_move_and_stop_finds_it(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "toolkit"
+    old = root / "Statement Inbox"
+    old.mkdir(parents=True)
+    (old / watch.LOCK_NAME).write_text("999999")
+    monkeypatch.setattr(watch, "DEFAULT_FOLDER", root / "Inbox")
+    monkeypatch.setattr(watch, "OLD_FOLDERS", [old])
+    with pytest.raises(SystemExit) as e:
+        watch.setup_folders(root / "Inbox")
+    assert "Stop automatic reports" in str(e.value)
+    watch.stop_running(root / "Inbox")
+    assert not (old / watch.LOCK_NAME).exists()
+
+
+def test_scanned_or_ordinary_pdfs_are_filed_as_documents(inbox, tmp_path):
+    _pdf_libs()
+    from reportlab.pdfgen import canvas
+    letter = canvas.Canvas(str(inbox / "letter.pdf"))
+    letter.drawString(72, 720, "Dear Yee Tar, thank you for your order. Regards, Kopi King")
+    letter.save()
+    blank = canvas.Canvas(str(inbox / "scan.pdf"))
+    blank.rect(50, 50, 200, 200)                                         # a picture, no text: like a scan
+    blank.save()
+    watch.run(_watch_args(inbox))
+    assert _names(inbox / "Filed" / "Documents") == ["letter.pdf", "scan.pdf"]
+    assert _names(inbox / watch.ATTENTION) == []
+
+
+def test_inbox_leaves_its_own_notes_and_folders_alone(inbox, capsys):
+    (inbox / "watch_window.log").write_text("log")
+    (inbox / "a folder").mkdir()
+    watch.run(_watch_args(inbox))
+    assert (inbox / "watch_window.log").exists() and (inbox / "HOW THIS FOLDER WORKS.txt").exists()
+    assert (inbox / "a folder").is_dir()
+    assert "Ignoring the folder 'a folder'" in capsys.readouterr().out
+
+
+def test_a_shopping_refund_on_a_card_is_not_mistaken_for_a_seller_payout():
+    groups = pd.DataFrame({"Platform": ["TikTok Shop"], "Key": ["a"], "Date": pd.to_datetime(["2026-11-20"]),
+                           "Orders": [1], "Amount": [40.0]})
+    deposits = pd.DataFrame({"Date": pd.to_datetime(["2026-11-21", "2026-11-24"]),
+                             "Description": ["TIKTOK PTE LTD SETTLEMENT",
+                                             "Debit Card Transaction TIKTOK SHOP SINGAPORE SGP 21NOV 4628-4500-6605-5741"],
+                             "Amount": [40.0, 6.5], "Source": ["b", "b"]})
+    out, extra = payout.match_deposits(groups, deposits)
+    assert out["Status"].iloc[0] == "Matched" and extra.empty
